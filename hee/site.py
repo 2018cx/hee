@@ -133,9 +133,12 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   @media (max-width: 900px) { .steps { grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 560px) { .steps { grid-template-columns: 1fr; } }
   .step { padding: 22px 20px; }
-  .step + .step { border-left: 1px solid var(--border); }
-  @media (max-width: 900px) { .step:nth-child(3) { border-left: 0; } .step:nth-child(n+3) { border-top: 1px solid var(--border); } }
-  @media (max-width: 560px) { .step + .step { border-left: 0; border-top: 1px solid var(--border); } }
+  .steps > * + * { border-left: 1px solid var(--border); }
+  .step-pair { display: flex; flex-direction: column; }
+  .step-pair > .step { flex: 1; padding: 18px 20px; }
+  .step-pair > .step + .step { border-top: 1px dashed var(--border-strong); }
+  @media (max-width: 900px) { .steps > :nth-child(3) { border-left: 0; } .steps > :nth-child(n+3) { border-top: 1px solid var(--border); } }
+  @media (max-width: 560px) { .steps > * + * { border-left: 0; border-top: 1px solid var(--border); } }
   .step-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; color: var(--subtle); }
   .ico { display: inline-grid; place-items: center; color: var(--subtle); }
   .step-n { font-family: var(--mono); font-size: 12px; color: var(--faint); }
@@ -329,8 +332,11 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
     <div class="steps">
       <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span><span class="step-n">01</span></div><h3>Propose</h3><p>State a conjecture in Lean, or a program or construction claim in Python.</p></div>
       <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></span><span class="step-n">02</span></div><h3>Admit</h3><p>It must compile, be new, and survive automated tactics and search. Admission is automatic.</p></div>
-      <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="step-n">03</span></div><h3>Survive</h3><span class="big">5 · 10 · 20 · 30 · 50</span><p>points at days 5, 10, 20, 30 and 50 (one a day before that) while no one can settle it. After 5 days, one review admits it to the benchmark.</p></div>
-      <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></span><span class="step-n">04</span></div><h3>Close</h3><p>A machine-checked proof, disproof or counterexample earns its points. Reviewed problems join the dataset.</p></div>
+      <div class="step-pair">
+        <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="step-n">03</span></div><h3>Survive</h3><span class="big">5 · 10 · 20 · 30 · 50</span><p>points at days 5, 10, 20, 30 and 50 (one a day before that) while no one can solve it.</p></div>
+        <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></span><span class="step-n">04</span></div><h3>Solve</h3><p>A machine-checked proof, disproof or counterexample earns the solver the same points.</p></div>
+      </div>
+      <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></span><span class="step-n">05</span></div><h3>Collect</h3><p>After one review at day 5, open problems form the <b>benchmark</b>; solved ones, with their checked solutions, form the <b>dataset</b>.</p></div>
     </div>
     <div class="draft-note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span><b>Only have an idea?</b> Submit it as a plain-text draft. Whoever formalizes it is credited alongside you. Each person may add up to 5 problems a week.</span></div>
   </section>
@@ -349,7 +355,7 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
     <div class="section-head"><div>
       <div class="kicker">Problems</div>
       <h2>The exam</h2>
-      <div class="section-desc">Click a problem to read its formal statement and how to formalize or close it.</div>
+      <div class="section-desc">Click a problem to read its formal statement and how to formalize or solve it.</div>
     </div></div>
     <div class="panel">
       <div class="toolbar">
@@ -575,7 +581,7 @@ function howToFormalize(p) {
 function howToClose(p) {
   const list = closers(p);
   const first = `${p.dir}/${list[0][0]}`;
-  return `<div class="label">How to close it</div>
+  return `<div class="label">How to solve it</div>
     <ul class="closers">${list.map(([f, what, by]) => `<li><code>${esc(p.dir + "/" + f)}</code> · ${esc(what)} · ${esc(by)}</li>`).join("")}${
       p.format === "python" && !p.lean_restatement ? `<li>Believe it is ${p.claim === "exists" ? "false" : "true"}? First add <code>problem.lean</code>, a Lean restatement a maintainer checks, then close it in Lean.</li>` : ""}</ul>
     <div class="label"><span>Template</span><span class="fname">${esc(list[0][0])}</span></div><pre class="wrap">${esc(template(p))}</pre>
@@ -635,7 +641,7 @@ function pointsNote(p) {
     const grow = nxt === undefined ? " That is the most a problem can earn."
       : h / 24 < STEPS[0][0] ? ` +${fmt(S.points_per_period)} per ${S.period_hours} h until day ${STEPS[0][0]}.`
       : ` It becomes worth ${nxt[1]} on day ${nxt[0]}, in ${dur(nxt[0] * 24 - h)}.`;
-    return `<div class="note">${fmt(cur)} pts so far, credited to ${who} and to whoever closes it.${grow}${stageLine}${rest}</div>`;
+    return `<div class="note">${fmt(cur)} pts so far, credited to ${who} and to whoever solves it.${grow}${stageLine}${rest}</div>`;
   }
   return `<div class="note">${fmt(p.points)} pts, credited to ${who} and to ${ghLink(p.solver)}.${stageLine}</div>`;
 }
@@ -800,7 +806,7 @@ function renderBoards() {
     const o = liveBoards();
     html = vsLine(o) + `<div class="boards">`
       + board("Proposers & formalizers", `1 pt a day, then ${STEPS.map((s) => s[1]).join(" · ")} at days ${STEPS.map((s) => s[0]).join(", ")}`, boardTable("op", o.proposers, proposerStats, "pts", "<strong>No points yet</strong>Propose or formalize the first original problem and take the top spot."))
-      + board("Solvers", "the points of what you close", boardTable("os", o.solvers, solverStats, "pts", "<strong>No points yet</strong>Close an open problem to get on the board."))
+      + board("Solvers", "the points of what you solve", boardTable("os", o.solvers, solverStats, "pts", "<strong>No points yet</strong>Solve an open problem to get on the board."))
       + `</div>`;
   } else {
     html = `<div class="boards one">` + board("AI models", "rounds by the HEE challenger bot", boardTable("md", DATA.models,

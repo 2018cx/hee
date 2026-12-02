@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: image
-  cancel-in-progress: true
+  cancel-in-progress: false  # finish the running build; the latest push waits and builds next
 
 jobs:
   image:
