@@ -8,17 +8,17 @@ request. Submitted files are fetched through the GitHub API and treated as data:
 * everything else gets labels (`needs-review`, `needs-verification`, `lean-proof`, `framework`) and an AI
   pre-review comment, and waits for a maintainer.
 
-`record_approvals` (run when a pull request is merged) credits approving reviewers and verifiers in
-`maintainers/credits.json`.
+Model calls are rationed: a file is pre-reviewed once per content (blob SHA), and at most
+`llm_review.max_per_pr` times per pull request.
 """
 
 from __future__ import annotations
 
 import base64
-from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 from typing import Any, Dict, List, Tuple
@@ -28,6 +28,7 @@ from hee.config import is_maintainer, load_config
 from hee.formats import closing_suffix, is_problem_path, load_record, problem_files, read_closer, stem_of
 
 MARKER = "<!-- hee-triage -->"
+REVIEWED_RE = re.compile(r"<!-- hee-reviewed:([0-9a-f]{40}) -->")
 
 
 def gh(*args: str, input_text: str = "") -> str:
@@ -41,6 +42,13 @@ def gh_json(path: str) -> Any:
 def _fetch(repo: str, path: str, sha: str) -> str:
     data = json.loads(gh("api", f"repos/{repo}/contents/{path}?ref={sha}"))
     return base64.b64decode(data["content"]).decode("utf-8")
+
+
+def _reviewed_blobs(repo: str, number: int) -> List[str]:
+    """Blob SHAs the bot already pre-reviewed on this pull request (one marker per reviewed file)."""
+    comments = gh_json(f"repos/{repo}/issues/{number}/comments?per_page=100")
+    bot = [c.get("body") or "" for c in comments if (c.get("user") or {}).get("type") == "Bot" and MARKER in (c.get("body") or "")]
+    return REVIEWED_RE.findall("\n".join(bot))
 
 
 def _same(a: str, b: str) -> bool:
@@ -71,7 +79,7 @@ def verify_machine_closing(repo_root: Path, name: str, text: str, author: str) -
     snap = load_arena_snapshot(repo_root)
     item = next((p for p in snap["problems"] if p["id"] == stem), None)
     threshold = float(cfg["method_required_from"])
-    if item and item.get("system") == "original" and item["points"] >= threshold and len(info.get("method", "")) < 20:
+    if item and item.get("tag") == "original" and not item.get("historical") and item["points"] >= threshold and len(info.get("method", "")) < 20:
         return False, f"{stem} is worth {item['points']:g} points; add a 'method' field explaining how you found it."
     return True, f"{name}: verified {info['outcome']} of {stem} by {info['solver']}."
 
@@ -85,7 +93,7 @@ def triage(repo_root: Path, repo: str, number: int) -> Dict[str, Any]:
 
     labels: List[str] = []
     machine: List[Dict[str, Any]] = []
-    to_review: List[Tuple[str, str]] = []
+    to_review: List[Tuple[str, str, str]] = []
     for f in files:
         path, status = f["filename"], f["status"]
         name = path.rsplit("/", 1)[-1]
@@ -101,10 +109,10 @@ def triage(repo_root: Path, repo: str, number: int) -> Dict[str, Any]:
             labels.append("lean-proof")
         elif suffix in (".proof.md", ".disproof.md"):
             labels.append("needs-verification")
-            to_review.append((path, name))
+            to_review.append((path, name, f.get("sha", "")))
         elif is_problem_path(Path(path)):
             labels.append("needs-review")
-            to_review.append((path, name))
+            to_review.append((path, name, f.get("sha", "")))
 
     result: Dict[str, Any] = {"pr": number, "author": author, "files": names, "merged": False, "messages": []}
     if machine and len(machine) == len(files):
@@ -126,13 +134,24 @@ def triage(repo_root: Path, repo: str, number: int) -> Dict[str, Any]:
         from hee.llm_review import render, review_text
 
         model = cfg["llm_review"].get("model") or "gpt-5.5"
-        reviews = []
-        for path, name in to_review:
+        done = _reviewed_blobs(repo, number)
+        left = max(0, int(cfg["llm_review"].get("max_per_pr", 3)) - len(done))
+        reviews, markers = [], []
+        for path, name, blob in to_review:
+            if blob and blob in done:
+                continue  # same content was already pre-reviewed
+            if left <= 0:
+                result["messages"].append(f"AI pre-review skipped for `{name}` (limit per pull request reached).")
+                continue
+            left -= 1
             try:
                 reviews.append(review_text(repo_root, name, _fetch(repo, path, sha), model))
+                if blob:
+                    markers.append(f"<!-- hee-reviewed:{blob} -->")
             except Exception as exc:  # noqa: BLE001
                 reviews.append({"file": name, "error": str(exc)[:300]})
-        result["messages"].append(render(reviews, model))
+        if reviews:
+            result["messages"].append(render(reviews, model) + "\n" + "\n".join(markers))
     elif machine:
         result["messages"] = ["❌ Machine verification failed:"] + [f"- {m}" for m in result["messages"]]
 
@@ -157,42 +176,15 @@ def triage(repo_root: Path, repo: str, number: int) -> Dict[str, Any]:
     return result
 
 
-def record_approvals(repo_root: Path, repo: str, number: int) -> List[Dict[str, Any]]:
-    """Credit approving reviewers / verifiers of a merged pull request in maintainers/credits.json."""
-    cfg = load_config(repo_root)
-    reviews = gh_json(f"repos/{repo}/pulls/{number}/reviews?per_page=100")
-    files = [f["filename"] for f in gh_json(f"repos/{repo}/pulls/{number}/files?per_page=100")]
-    ids = sorted({stem_of(f.rsplit("/", 1)[-1]) for f in files if f.startswith("problems/")})
-    if not ids:
-        return []
-    role = "verifier" if any(f.endswith((".proof.md", ".disproof.md")) for f in files) else "reviewer"
-    pool = {h.lower() for h in cfg.get("reviewers", []) + cfg.get("verifiers", [])}
-    approvers = sorted({r["user"]["login"] for r in reviews if r.get("state") == "APPROVED"
-                        and "@" + r["user"]["login"].lower() in pool})
-    if not approvers:
-        return []
-    path = repo_root / "maintainers" / "credits.json"
-    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"approvals": []}
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    rows = [{"handle": "@" + a, "role": role, "pr": number, "ids": ids, "at": now} for a in approvers]
-    data["approvals"].extend(rows)
-    path.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
-    return rows
-
-
 def main() -> int:
     import argparse
 
     parser = argparse.ArgumentParser(prog="python -m hee.triage")
-    parser.add_argument("action", choices=["triage", "credit"])
+    parser.add_argument("action", choices=["triage"])
     parser.add_argument("--pr", type=int, required=True)
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     args = parser.parse_args()
-    root = Path.cwd()
-    if args.action == "triage":
-        print(json.dumps(triage(root, args.repo, args.pr), indent=2, ensure_ascii=False))
-    else:
-        print(json.dumps(record_approvals(root, args.repo, args.pr), indent=2))
+    print(json.dumps(triage(Path.cwd(), args.repo, args.pr), indent=2, ensure_ascii=False))
     return 0
 
 

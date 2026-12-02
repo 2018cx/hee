@@ -237,7 +237,6 @@ def load_problem(py_path: Path) -> Problem:
 
 
 TAGS = ("original", "classic")
-TIERS = ("C", "B", "A", "Grand")
 CLAIMS = ("forall", "exists")
 
 
@@ -248,11 +247,9 @@ def validate_meta(meta: Dict[str, Any], where: str) -> Dict[str, Any]:
         raise ValueError(f"{where}: tag must be one of {TAGS}, got {tag!r}.")
     meta["tag"] = tag
     if tag == "classic" and not meta.get("historical"):
-        for key in ("source", "source_id", "tier"):
+        for key in ("source", "source_id"):
             if not str(meta.get(key, "")).strip():
-                raise ValueError(f"{where}: classic problems must set {key.upper()} (source, source_id, tier).")
-        if meta["tier"] not in TIERS:
-            raise ValueError(f"{where}: tier must be one of {TIERS}, got {meta['tier']!r}.")
+                raise ValueError(f"{where}: classic problems must set {key.upper()} (source, source_id).")
         if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*:[A-Za-z0-9._/-]+", str(meta["source_id"])):
             raise ValueError(f"{where}: source_id must look like 'erdos:123' or 'oeis:A000045'.")
     if tag == "original" and meta.get("imported"):
@@ -278,7 +275,6 @@ def read_python_meta(env: Dict[str, Any], where: str, historical: bool) -> Dict[
         "agent": text("AGENT"),
         "source": text("SOURCE"),
         "source_id": text("SOURCE_ID"),
-        "tier": text("TIER"),
         "claim": claim,
         "formalizes": text("FORMALIZES"),
         "imported": env.get("IMPORTED", False) is True,

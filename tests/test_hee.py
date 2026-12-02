@@ -107,7 +107,6 @@ def HEE_L_0001 : Prop := (2 : ℕ) + 2 = 4
 CLASSIC = '''/-
 proposer: "@gina"
 tag: classic
-tier: C
 source: "Erdős problem #123 (toy copy for tests)"
 source_id: "erdos:123"
 statement: A toy classic statement used in tests.
@@ -287,9 +286,9 @@ class ScoringTests(unittest.TestCase):
     def test_open_problems_accrue_from_merge_time(self) -> None:
         snap = self.snap("2026-03-04T01:00:00Z")
         self.assertEqual({p["id"]: p["points"] for p in snap["problems"]}, {"HEE-M-0001": 3, "HEE-S-0001": 3})
-        self.assertEqual(board(snap["original"]["proposers"]), {"@alice": 3, "@bob": 3})
+        self.assertEqual(board(snap["proposers"]), {"@alice": 3, "@bob": 3})
         self.assertEqual(self.snap("2026-02-01T00:00:00Z")["problems"], [])
-        self.assertEqual(snap["original"]["totals"]["defense"], {"human": 3, "ai": 3})
+        self.assertEqual(snap["totals"]["defense"], {"human": 3, "ai": 3})
 
     def test_disproof_pays_proposer_and_solver(self) -> None:
         self.repo.write("problems/matrices/HEE-M-0001.disproof.json", disproof("@dave", EASY_X))
@@ -297,8 +296,8 @@ class ScoringTests(unittest.TestCase):
         snap = self.snap("2026-03-10T00:00:00Z")
         easy = by_id(snap, "HEE-M-0001")
         self.assertEqual((easy["status"], easy["points"], easy["solver"]), ("disproved", 2, "@dave"))
-        self.assertEqual(board(snap["original"]["solvers"]), {"@dave": 2})
-        self.assertEqual(board(snap["original"]["proposers"]), {"@bob": 9, "@alice": 2})
+        self.assertEqual(board(snap["solvers"]), {"@dave": 2})
+        self.assertEqual(board(snap["proposers"]), {"@bob": 9, "@alice": 2})
 
     def test_proof_keeps_proposer_points(self) -> None:
         self.repo.write("problems/sequences/HEE-S-0001.proof.md", PROOF_MD)
@@ -306,8 +305,8 @@ class ScoringTests(unittest.TestCase):
         snap = self.snap("2026-03-20T00:00:00Z")
         hard = by_id(snap, "HEE-S-0001")
         self.assertEqual((hard["status"], hard["points"], hard["solver"], hard["machine_checked"]), ("proved", 5, "@carol", False))
-        self.assertEqual(board(snap["original"]["proposers"])["@bob"], 5)
-        self.assertEqual(board(snap["original"]["solvers"]), {"@carol": 5})
+        self.assertEqual(board(snap["proposers"])["@bob"], 5)
+        self.assertEqual(board(snap["solvers"]), {"@carol": 5})
 
     def test_closing_time_uses_pull_request_creation(self) -> None:
         self.repo.write("problems/matrices/HEE-M-0001.disproof.json", disproof("@dave", EASY_X))
@@ -318,29 +317,29 @@ class ScoringTests(unittest.TestCase):
             snap = self.snap("2026-03-10T00:00:00Z")
         self.assertEqual(by_id(snap, "HEE-M-0001")["points"], 1)
 
-    def test_proposer_cap_and_self_close(self) -> None:
+    def test_no_cap_and_self_close(self) -> None:
         snap = self.snap("2027-06-01T00:00:00Z")
         hard = by_id(snap, "HEE-S-0001")
         self.assertGreater(hard["points"], 365)
-        self.assertEqual(hard["proposer_points"], 365)
+        self.assertEqual(hard["proposer_points"], hard["points"])
         self.repo.write("problems/matrices/HEE-M-0001.disproof.json", disproof("@alice", EASY_X))
         self.repo.commit("self", when="2026-03-05T00:00:00Z")
         easy = by_id(self.snap("2026-03-06T00:00:00Z"), "HEE-M-0001")
         self.assertTrue(easy["self_closed"])
         self.assertEqual(easy["points"], 0)
 
-    def test_text_problems_half_rate_and_formalization(self) -> None:
+    def test_text_problems_and_formalization(self) -> None:
         self.repo.write("problems/text/HEE-T-0001.md", TEXT)
         self.repo.commit("text", when="2026-03-02T00:00:00Z")
         snap = self.snap("2026-03-06T00:00:00Z")
-        self.assertEqual(by_id(snap, "HEE-T-0001")["points"], 2)  # 4 days at half rate
+        self.assertEqual(by_id(snap, "HEE-T-0001")["points"], 4)  # same rate as every format
         self.repo.write("problems/lean/HEE-L-0001.lean", LEAN_PROBLEM.replace('"@frank"', '"@frank"\nformalizes: HEE-T-0001'))
         self.repo.commit("formalize", when="2026-03-04T00:00:00Z")
         snap = self.snap("2026-03-06T00:00:00Z")
         text = by_id(snap, "HEE-T-0001")
-        self.assertEqual((text["status"], text["formalized_by"], text["points"]), ("formalized", "HEE-L-0001", 1))
+        self.assertEqual((text["status"], text["formalized_by"], text["points"]), ("formalized", "HEE-L-0001", 2))
 
-    def test_void_and_classic_points(self) -> None:
+    def test_void_and_classic_point(self) -> None:
         self.repo.write("problems/lean/HEE-L-0002.lean", CLASSIC)
         self.repo.write("problems/lean/HEE-L-0002.proof.lean", '/-\nsolver: "@hank"\nagent: human\n-/\nimport Mathlib\ntheorem HEE_L_0002.proof : HEE_L_0002 := by\n  norm_num [HEE_L_0002]\n')
         self.repo.commit("classic", when="2026-03-02T00:00:00Z")
@@ -350,16 +349,14 @@ class ScoringTests(unittest.TestCase):
         self.repo.commit("rulings", when="2026-03-05T00:00:00Z")
         snap = self.snap("2026-03-05T00:00:00Z")
         self.assertTrue(by_id(snap, "HEE-M-0001")["void"])
-        self.assertNotIn("@alice", board(snap["original"]["proposers"]))
-        self.assertEqual(board(snap["original"]["solvers"]), {"@ivy": 1.0})
-        self.assertEqual(board(snap["classic"]["curators"]), {"@gina": 5})
-        self.assertEqual(board(snap["classic"]["solvers"]), {"@hank": 10})
-        self.repo.write("maintainers/decisions.json", json.dumps({"decisions": [
-            {"id": "HEE-L-0002", "action": "rediscovered", "reporter": "@jo", "reason": "Erdős 1970"},
-        ]}))
-        self.repo.commit("rediscovered", when="2026-03-06T00:00:00Z")
-        snap = self.snap("2026-03-07T00:00:00Z")
-        self.assertEqual(board(snap["classic"]["solvers"]), {"@jo": 10})
+        self.assertEqual(by_id(snap, "HEE-M-0001")["points"], 0)
+        self.assertNotIn("@alice", board(snap["proposers"]))
+        self.assertNotIn("@ivy", board(snap["solvers"]))  # reporting earns no points
+        # Classic: a fixed 1 point to the solver, marked as a classic solve; nothing for adding it.
+        self.assertNotIn("@gina", board(snap["proposers"]))
+        self.assertEqual(board(snap["solvers"]), {"@hank": 1})
+        self.assertEqual(next(r for r in snap["solvers"] if r["handle"] == "@hank")["classic"], 1)
+        self.assertEqual(by_id(snap, "HEE-L-0002")["proposer_points"], 0)
 
     def test_export_includes_only_machine_checked_fresh_problems(self) -> None:
         self.repo.write("problems/matrices/HEE-M-0001.disproof.json", disproof("@dave", EASY_X))

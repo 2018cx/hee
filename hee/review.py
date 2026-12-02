@@ -60,7 +60,7 @@ def review_pull_request(repo_root: Path, base: str, baseline_steps: int = 5000, 
 
     for status, path in changes:
         if path.startswith(PROTECTED) and not privileged:
-            errors.append(f"{path}: maintainer-only file (decisions, review credits, challenger records, config).")
+            errors.append(f"{path}: maintainer-only file (decisions, challenger records, config).")
         elif path.startswith(".github/") or path.startswith("hee/") or path.startswith("lean/"):
             needs.add("review")
             notes.append(f"{path}: framework change, needs a maintainer's review.")
@@ -105,7 +105,7 @@ def review_pull_request(repo_root: Path, base: str, baseline_steps: int = 5000, 
                 if full.name.endswith(".json") and snap is not None:
                     item = next((p for p in snap["problems"] if p["id"] == stem), None)
                     threshold = float(cfg["method_required_from"])
-                    if item and item.get("system") == "original" and item["points"] >= threshold and len(item.get("method", "")) < 20:
+                    if item and item.get("tag") == "original" and not item.get("historical") and item["points"] >= threshold and len(item.get("method", "")) < 20:
                         raise ValueError(
                             f"{stem} is worth {item['points']:g} points: explain how you found the solution in a "
                             f"'method' field (at least a sentence; link code if you can)."

@@ -30,7 +30,7 @@ also served at its repository path, e.g. `https://jweihe.github.io/hee/problems/
 
 ```bash
 hee ls                                   # open problems (--closed, --archive, --all, -t original|classic, -d DOMAIN)
-hee scores                               # original and classic leaderboards, review credit
+hee scores                               # leaderboards
 hee new -d graphs -p @handle             # scaffold problems/graphs/HEE-G-<next>.py (-f lean / -f text)
 hee check                                # validate every problem and closing file
 hee check HEE-G-0001                     # validate one problem

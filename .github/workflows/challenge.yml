@@ -1,7 +1,7 @@
 name: Challenger
 
-# Official challenger rounds: baseline solver + configured models attack open Python problems at ages
-# 0, 1, 7, 30, 90, 180 and 365 days. Results go to challenges/; a solved problem gets a closing file.
+# Scheduled runs use only the free baseline solver. Model rounds run only when started by hand
+# (Actions → Challenger → Run workflow → models).
 on:
   schedule:
     - cron: "41 3 * * *"
@@ -9,9 +9,23 @@ on:
     branches: [main]
     paths: ["problems/**"]
   workflow_dispatch:
+    inputs:
+      models:
+        description: "Also use the models in hee.json (paid API calls)"
+        type: boolean
+        default: false
+      budget:
+        description: "Most model calls in this run"
+        type: number
+        default: 10
+      only:
+        description: "Only these problem IDs (space-separated, optional)"
+        type: string
+        default: ""
 
 permissions:
   contents: write
+  issues: write
   actions: write
 
 concurrency:
@@ -33,8 +47,12 @@ jobs:
       - run: pip install -e .
       - name: Run due rounds
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        run: hee challenge
+          OPENAI_API_KEY: ${{ inputs.models && secrets.OPENAI_API_KEY || '' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          USE_MODELS: ${{ inputs.models && '--models' || '' }}
+          BUDGET: ${{ inputs.budget || 10 }}
+          ONLY: ${{ inputs.only }}
+        run: hee challenge $USE_MODELS --budget "$BUDGET" ${ONLY:+--only $ONLY}
       - name: Commit results
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

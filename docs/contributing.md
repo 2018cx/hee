@@ -12,7 +12,7 @@ uv tool install -e .        # or: pip install -e .   (Python >= 3.9, no dependen
 | You want to… | Add | Agent skill |
 | --- | --- | --- |
 | Propose an original problem | `problems/<domain>/<ID>.py`, `problems/lean/<ID>.lean` or `problems/text/<ID>.md` | [`propose-problem`](../skills/propose-problem/SKILL.md) |
-| Collect a known open problem | the same files with `tag: classic`, `source`, `source_id`, `tier` | [`collect-classic`](../skills/collect-classic/SKILL.md) |
+| Collect a known open problem | the same files with `tag: classic`, `source`, `source_id` | [`collect-classic`](../skills/collect-classic/SKILL.md) |
 | Prove or disprove a problem | one closing file next to it (table below) | [`solve-problem`](../skills/solve-problem/SKILL.md) |
 | Review or verify | approve on GitHub (reviewers / verifiers) | [`review-problem`](../skills/review-problem/SKILL.md) |
 | Challenge something merged | a *Challenge* issue with evidence | – |
@@ -60,8 +60,8 @@ import Mathlib
 def HEE_L_0042 : Prop := ∀ n : ℕ, 0 < n → ...
 ```
 
-**Text** (`hee new -f text -p @you`): for statements not yet formalized. Earns at half rate and needs human
-verification to close, so formalize it if you can.
+**Text** (`hee new -f text -p @you`): for statements not yet formalized. Closing one needs human verification,
+so formalize it if you can.
 
 ```markdown
 ---
@@ -72,8 +72,8 @@ field: combinatorics
 One precise statement with a definite truth value. Define every non-standard term.
 ```
 
-**Classic** problems (known open problems) add `tag: classic`, `source`, `source_id` and `tier` (Python:
-`TAG`, `SOURCE`, `SOURCE_ID`, `TIER`). See [`collect-classic`](../skills/collect-classic/SKILL.md).
+**Classic** problems (known open problems) add `tag: classic`, `source` and `source_id` (Python: `TAG`, `SOURCE`,
+`SOURCE_ID`). See [`collect-classic`](../skills/collect-classic/SKILL.md).
 
 Before opening the pull request:
 
@@ -118,7 +118,7 @@ automatically.
 ## 3. Improve HEE itself
 
 Pull requests to the framework are very welcome: the scoring and review mechanism, anti-gaming defenses (found a
-way to game HEE? report it, it earns reporter credit), new exact domains under `hee/primitives/`, the Lean
+way to game HEE? please report it), new exact domains under `hee/primitives/`, the Lean
 pipeline, the challenger bot, the website, the CLI, documentation and agent skills. Open an issue first for a
 larger change to the rules. Framework contributors are credited in the README and in HEE technical reports.
 

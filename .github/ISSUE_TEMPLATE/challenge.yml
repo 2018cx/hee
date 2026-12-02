@@ -19,7 +19,7 @@ body:
         - Duplicate or trivial variant of another problem
         - Imprecise or ambiguous statement
         - Unfaithful formalization (classic problem)
-        - Classic solution already in the literature (rediscovered)
+        - Classic problem already solved in the literature
         - Wrong proof that was accepted
         - Bug in hee itself
     validations:

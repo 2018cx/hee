@@ -23,9 +23,8 @@ PROBLEM_CHECKS = {
     "(Petersen graph, Paley graphs, Hadamard matrices, arithmetic progressions, ...).",
     "not_known": "Original problems: it is not a known theorem, a published conjecture, or a statement with a known "
     "counterexample (give references if you know any). Classic problems: answer pass.",
-    "source_fidelity": "Classic problems: the statement faithfully matches the cited source and the tier is sensible "
-    "(C ordinary open problem, B prize or survey-level, A famous named conjecture, Grand Millennium-level). "
-    "Original problems: answer pass.",
+    "source_fidelity": "Classic problems: the statement faithfully matches the cited source and the problem is still "
+    "open. Original problems: answer pass.",
     "not_a_variant": "It is not a trivial variant (shifted constants, renamed objects) of one of the existing problems listed.",
     "robust_check": "Python: no floating-point fragility or bound tricks that make it easy to break for the wrong reason. "
     "Lean: the definition is not vacuous and uses Mathlib notions correctly. Text: answer pass.",
@@ -64,18 +63,18 @@ def _primitives(repo_root: Path) -> str:
     return doc.read_text(encoding="utf-8")[:6000] if doc.exists() else ""
 
 
-def _ask(model: str, checks: Dict[str, str], context: str) -> Dict[str, Any]:
+def _ask(model: Any, checks: Dict[str, str], context: str) -> Dict[str, Any]:
     rubric = "\n".join(f"- {name}: {desc}" for name, desc in checks.items())
     user = (
         f"{context}\n\n## Rubric\n{rubric}\n\n"
         'Return {"checks": [{"name": <check>, "outcome": "pass" | "fail" | "unclear", "explanation": <1-2 sentences>}],'
-        ' "recommendation": "approve" | "request changes" | "reject", "summary": <2-3 sentences>,'
-        ' "suggested_tier": <"C"|"B"|"A"|"Grand"|null>}. Include every rubric check exactly once.'
+        ' "recommendation": "approve" | "request changes" | "reject", "summary": <2-3 sentences>}.'
+        ' Include every rubric check exactly once.'
     )
     return llm.chat_json(model, SYSTEM, user)
 
 
-def review_text(repo_root: Path, name: str, text: str, model: str) -> Dict[str, Any]:
+def review_text(repo_root: Path, name: str, text: str, model: Any) -> Dict[str, Any]:
     """Review an untrusted submitted file given as text. Never executes it (safe for `pull_request_target`)."""
     if closing_suffix(name):
         stem = stem_of(name)
@@ -105,7 +104,7 @@ def review_text(repo_root: Path, name: str, text: str, model: str) -> Dict[str, 
     return {"file": name, "kind": "problem", **_ask(model, PROBLEM_CHECKS, context)}
 
 
-def review_file(repo_root: Path, path: Path, model: str) -> Dict[str, Any]:
+def review_file(repo_root: Path, path: Path, model: Any) -> Dict[str, Any]:
     path = path if path.is_absolute() else repo_root / path
     if closing_suffix(path.name):
         stem = stem_of(path.name)
@@ -121,7 +120,7 @@ def review_file(repo_root: Path, path: Path, model: str) -> Dict[str, Any]:
     rec = load_record(path)
     context = (
         f"# New {rec.tag} problem {rec.id} (format {rec.fmt}, area {rec.area})\n"
-        f"Proposer: {rec.proposer}. Source: {rec.meta.get('source') or '-'}. Tier: {rec.meta.get('tier') or '-'}.\n\n"
+        f"Proposer: {rec.proposer}. Source: {rec.meta.get('source') or '-'}.\n\n"
         f"```\n{rec.source_text}\n```\n\n## Existing problems nearby\n" + ("\n".join(_similar(repo_root, rec)) or "(none)")
     )
     if rec.fmt == "python":
@@ -132,7 +131,8 @@ def review_file(repo_root: Path, path: Path, model: str) -> Dict[str, Any]:
 ICON = {"pass": "✅", "fail": "❌", "unclear": "⚠️"}
 
 
-def render(results: List[Dict[str, Any]], model: str) -> str:
+def render(results: List[Dict[str, Any]], model: Any) -> str:
+    model = model if isinstance(model, str) else llm.ModelSpec.parse(model).name
     lines = [f"### AI pre-review ({model})", "",
              "_Advisory only: a maintainer makes the decision. Rubric: `skills/review-problem/SKILL.md`._", ""]
     for res in results:
@@ -144,16 +144,14 @@ def render(results: List[Dict[str, Any]], model: str) -> str:
         for c in res.get("checks", []):
             note = str(c.get("explanation", "")).replace("|", "\\|").replace("\n", " ")
             lines.append(f"| `{c.get('name')}` | {ICON.get(c.get('outcome'), '?')} {c.get('outcome')} | {note} |")
-        if res.get("suggested_tier"):
-            lines.append(f"\nSuggested tier: **{res['suggested_tier']}**")
         lines += ["", str(res.get("summary", "")), ""]
     return "\n".join(lines).strip()
 
 
 def review_files(repo_root: Path, files: List[Path], model: str = "") -> str:
     model = model or load_config(repo_root)["llm_review"].get("model") or "gpt-5.5"
-    if not llm.available():
-        return "AI pre-review skipped: OPENAI_API_KEY is not set."
+    if not llm.available(model):
+        return f"AI pre-review skipped: {llm.ModelSpec.parse(model).key_env} is not set."
     results = []
     for f in files:
         try:

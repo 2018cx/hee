@@ -14,7 +14,7 @@ pull request ──▶ static checks (CI) ──▶ AI pre-review ──▶ main
 | Python counterexample / example (`.disproof.json`, `.proof.json`) | verified by machine | – | **none**: merged automatically |
 | Lean proof (`.proof.lean`, `.disproof.lean`) | lint + Lean CI compiles it against Mathlib | – | a maintainer merges once Lean CI passes |
 | New problem (Python, Lean, text) | lint, pre-check, duplicates, baseline solver, ID, author | ✅ | **a maintainer approves** |
-| Classic problem | as above + `source_id` deduplication | ✅ source fidelity, tier | a maintainer approves |
+| Classic problem | as above + `source_id` deduplication | ✅ source fidelity | a maintainer approves |
 | Proof in Markdown (`.proof.md`, `.disproof.md`) | format, author | ✅ proof check | **two verifiers**, or a maintainer |
 | Framework change (`hee/`, `.github/`, docs) | tests | – | a maintainer |
 
@@ -38,27 +38,20 @@ exposed to pull-request code.
 | Role | Does | Today |
 | --- | --- | --- |
 | Maintainer | Approves new problems, merges, rules on challenges | @jweihe |
-| Reviewer | Approves new problems (precision, originality, classic fidelity and tier) | recruiting later |
+| Reviewer | Approves new problems (precision, originality, fidelity of classic problems) | recruiting later |
 | Verifier | Checks proofs no machine can check; two independent verifiers per proof | recruiting later |
 
-Reviewers and verifiers are listed in [`hee.json`](../hee.json). Their GitHub approvals on merged pull requests are
-recorded automatically in `maintainers/credits.json` and earn review credit: **+1** per approval that stands,
-**−3** when the approved item is later voided or overturned. Nobody reviews or verifies their own work or a
-collaborator's. Want to join? Open an issue with the *Join as reviewer / verifier* template.
+Reviewers and verifiers are listed in [`hee.json`](../hee.json). Nobody reviews or verifies their own work or a
+collaborator's. Reviewers and verifiers whose approvals are repeatedly overturned leave the pool. To join, open an
+issue with the *Join as reviewer / verifier* template.
 
 ## Challenges
 
 Anything merged can be challenged by anyone, at any time, with evidence: a known theorem or counterexample, a
-duplicate, an imprecise statement, an unfaithful Lean formalization, or an earlier reference for a classic
-solution. Use the *Challenge* issue template. A maintainer rules on it and records the ruling in
-`maintainers/decisions.json`:
-
-- `void`: the problem is withdrawn. Original: the proposer and solver get 0 for it and the reporter gets 20% of its
-  points (at least 1). Classic: the curator's collection points go to the reporter.
-- `rediscovered`: a classic solution was already known; its tier points go to the reporter.
-
-Approvers of a voided or overturned item lose review credit. Rulings are public; appeals go to a majority of the
-maintainers.
+duplicate, an imprecise statement, an unfaithful Lean formalization, or a classic problem that is in fact already
+solved. Use the *Challenge* issue template. A maintainer rules on it and records the ruling in
+`maintainers/decisions.json`; a voided problem earns nothing for anyone. Rulings are public, and appeals go to a
+majority of the maintainers.
 
 ## Anti-gaming summary
 
@@ -67,13 +60,12 @@ maintainers.
 | Backdating | Times come from git merges and pull-request creation, never from files |
 | Flooding problems | 10 open original problems per person, baseline solver, maintainer approval |
 | Restating known results | AI pre-review checks the literature; challenges void them |
-| Unprovable-but-true statements farmed forever | 365-point cap per problem |
 | Many near-identical variants | structural duplicate check; reviewers reject variants |
-| Copying lists of famous problems | Separate classic points, small and reviewed, deduplicated by `source_id` |
+| Copying lists of famous problems | Adding a classic problem earns nothing; solving one is worth a fixed ★ 1 |
 | Planting a problem and solving it with a second account | You cannot close your own problem; `method` required from 30 points; maintainers void linked accounts |
 | Copying someone's answer from their pull request | The earliest pull request wins (creation time) |
 | Impersonation | `proposer` / `solver` must be the pull-request author |
 | Fake Lean proofs | Lint + the checker inserts the original statement + `#print axioms` allows only `propext`, `Classical.choice`, `Quot.sound` |
-| Exploiting a bug in `hee` primitives | Does not count; report it instead (reporter credit) |
+| Exploiting a bug in `hee` primitives | Does not count; report it instead |
 | Bugs in a problem's own code | The code is the statement: a counterexample to the code counts |
-| Rubber-stamp reviews | −3 credit per overturned approval; removal from the pool |
+| Rubber-stamp reviews | Removal from the reviewer pool |

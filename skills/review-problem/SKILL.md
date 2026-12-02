@@ -19,7 +19,7 @@ Run `hee check <ID>` and `hee review --base origin/main` first; never review som
 | `well_specified` | Is it precise, with every non-standard term defined and a definite truth value? |
 | `non_trivial` | Is it free of a short standard argument, a small search, or a famous example that settles it? |
 | `not_known` | Original problems: is it not a known theorem, a published conjecture, or a statement with a known counterexample? |
-| `source_fidelity` | Classic problems: does it match the cited source exactly, and is the tier right? |
+| `source_fidelity` | Classic problems: does it match the cited source exactly, and is it still open? |
 | `not_a_variant` | Is it more than shifted constants or renamed objects of an existing problem? |
 | `robust_check` | Python: no floating-point fragility or bound tricks. Lean: no vacuous definitions, Mathlib notions used correctly. |
 
@@ -38,8 +38,7 @@ Markdown proofs need two independent verifiers (or a maintainer).
 Verify independently: do not read the other verifier's report before writing your own. Never verify your own
 work or work by someone you collaborate with. Approve the pull request on GitHub only if every check passes.
 
-## Credit and accountability
+## Accountability
 
-Each approval that stands earns **+1 review credit**. If an item you approved is later voided or overturned, you
-lose **3**. Reviewers and verifiers whose approvals are overturned too often leave the pool. Want to join? Open an
-issue with the "Join as reviewer / verifier" template.
+Approvals are public. Reviewers and verifiers whose approvals are overturned too often leave the pool. To join,
+open an issue with the "Join as reviewer / verifier" template.
