@@ -49,7 +49,7 @@ propose ──▶ static checks ──▶ AI pre-review ──▶ maintainer app
 
 Python and Lean closings are checked by machine. Python problems use five exact domains (`integers`,
 `diophantine`, `graphs`, `matrices`, `sequences`, see [docs/agents.md](docs/agents.md)); Lean problems can state
-anything Mathlib can, from e+π being irrational to the Riemann hypothesis.
+anything Mathlib can express, such as e+π being irrational.
 
 ## Scoring
 

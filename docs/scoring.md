@@ -45,7 +45,7 @@ stronger, the people who pose problems or the people who solve them?
 | C | Ordinary open problem from a paper or OEIS, Erdős problem without a prize | 10 |
 | B | Erdős problem with a prize, open problem named in a survey | 30 |
 | A | Famous named conjecture: Collatz, twin primes, e+π irrational | 100 |
-| Grand | Millennium-level: Riemann hypothesis, P vs NP | Hall of fame |
+| Grand | Millennium Prize Problems | Hall of fame |
 
 There is no clock: a famous problem is not harder because it sat on HEE longer. Collection points are small,
 reviewed, and deduplicated by `source_id`, so mass-copying lists of problems does not pay; formalizing them
