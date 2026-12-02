@@ -7,17 +7,16 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 DEFAULTS: Dict[str, Any] = {
-    # Scoring: +0.5 every full 12 hours open (one point a day).
+    # Scoring: +0.5 every full 12 hours open (one point a day) once formalized.
     "points_per_period": 0.5,
     "period_hours": 12,
-    # Classic problems (known open problems): the solver gets the points of the problem's level.
+    # Classic problems (known open problems): solving a formalized one earns the points of its level.
     "classic_points": {"1": 5, "2": 10, "3": 30},
-    "max_open_per_proposer": 10,  # open original problems per proposer
+    "max_open_per_proposer": 10,  # open formalized original problems per formalizer
+    "max_drafts_per_proposer": 20,  # unformalized original drafts per proposer
     "method_required_from": 30,  # points at which a closing JSON must explain its method
     # People.
     "maintainers": [],
-    "reviewers": [],  # approve new problems
-    "verifiers": [],  # check proofs that no machine can check
     # Automation.
     "challenger": {
         "models": [],
@@ -46,9 +45,9 @@ def load_config(repo_root: Path) -> Dict[str, Any]:
 
 
 def load_decisions(repo_root: Path) -> List[Dict[str, Any]]:
-    """Maintainer rulings, e.g. `{"id": "HEE-G-0042", "action": "void", "reporter": "@dave", "reason": "...",
+    """Maintainer rulings, e.g. `{"id": "HEE-0042", "action": "void", "reporter": "@dave", "reason": "...",
     "date": "2027-01-05", "ref": "#12"}`. The only action is `void`: the problem is withdrawn (a known result,
-    an imprecise statement, a misformalized classic problem) and earns nothing."""
+    an unfaithful formalization, or a benchmark bug) and earns nothing."""
     path = repo_root / "maintainers" / "decisions.json"
     if not path.exists():
         return []

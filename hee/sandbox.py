@@ -1,8 +1,11 @@
-"""Problem loader, static safety lint, solution / proof verification, and the baseline local-search solver.
+"""Python problem loader, static safety lint, JSON closing verification, and baseline local-search solver.
 
-Note: the AST lint below keeps problem files small, pure and deterministic and blocks the obvious
-escape hatches, but it is *not* a security boundary. Untrusted pull requests are only ever executed
-inside disposable CI runners.
+Python problems (`problems/HEE-NNNN/problem.py`) cover programs and finite constructions. They are closed
+exclusively by a machine-checked JSON object (`counterexample.json` or `witness.json`).
+
+Note: the AST lint below keeps problem files small, pure and deterministic and blocks the obvious escape
+hatches, but it is *not* a security boundary. Untrusted pull requests are only ever executed inside
+disposable CI runners.
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ import threading
 import types
 from typing import Any, Callable, Dict, Iterator, Optional, Tuple
 
-from hee.primitives import DOMAINS, PREFIX_TO_DOMAIN, TYPE_TO_DOMAIN, DomainSpec, get_domain
+from hee.primitives import TYPE_TO_DOMAIN, DomainSpec, get_domain
 
 ALLOWED_MODULES = (
     "__future__", "math", "fractions", "itertools", "functools", "collections", "typing", "hee.primitives",
@@ -34,20 +37,25 @@ BANNED_NAMES = {
 }
 BANNED_ATTRS = {"format", "format_map", "mro"}
 BANNED_NODES = (ast.ClassDef, ast.AsyncFunctionDef, ast.With, ast.AsyncWith, ast.Global, ast.Nonlocal, ast.Await)
-MAX_AST_NODES = 200
-MAX_AST_NODES_BY_DOMAIN = {"programs": 600}  # room for the program under test
+MAX_AST_NODES = 350
 FLOAT_MARGIN = 1e-9
 EVAL_TIMEOUT_S = 10.0
 MIN_PRECHECK_INPUTS = 10
 PRECHECK_SEED = 202612
-ID_RE = re.compile(r"^HEE-([A-Z])-(\d{4})(-v[2-9]\d*)?$")
+ID_RE = re.compile(r"^HEE-(\d{4})(-v[2-9]\d*)?$")
+HANDLE_RE = re.compile(r"@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+
+TAGS = ("original", "classic")
+LEVELS = ("1", "2", "3")
+CLAIMS = ("forall", "exists")
+PAYLOAD_KEYS = ("counterexample", "witness", "solution")
 
 
 @dataclass
 class Problem:
     problem_id: str
     statement: str
-    proposer: str
+    formalizer: str
     historical: bool
     path: Path
     source: str
@@ -60,13 +68,18 @@ class Problem:
     meta: Dict[str, Any] = field(default_factory=dict)
 
     @property
+    def proposer(self) -> str:
+        return self.formalizer
+
+    @property
     def title(self) -> str:
-        return self.statement.splitlines()[0].strip()
+        first = self.statement.splitlines()[0].strip() if self.statement.strip() else self.problem_id
+        return first.lstrip("#").strip() or self.problem_id
 
     @property
     def claim(self) -> str:
-        """"forall": the claim is `check(x)` for every x in the domain (closed by a counterexample).
-        "exists": the claim is that some x in the domain has `check(x)` (closed by a witness)."""
+        """"forall": `check(x)` holds for every x in `domain` (closed by `counterexample.json`).
+        "exists": some x in `domain` satisfies `check(x)` (closed by `witness.json`)."""
         return self.meta.get("claim", "forall")
 
 
@@ -103,12 +116,11 @@ def _module_allowed(name: str) -> bool:
 
 
 def verify_problem_ast(source: str, filename: str = "<problem.py>") -> ast.Module:
-    """Enforce the deterministic pure-math subset and a compact AST."""
+    """Enforce the deterministic pure-Python subset and a compact AST."""
     tree = ast.parse(source, filename=filename)
     node_count = sum(1 for _ in ast.walk(tree))
-    limit = MAX_AST_NODES_BY_DOMAIN.get(_infer_domain(tree) or "", MAX_AST_NODES)
-    if node_count > limit:
-        raise ValueError(f"Problem AST has {node_count} nodes (max {limit}). Keep problems concise.")
+    if node_count > MAX_AST_NODES:
+        raise ValueError(f"Problem AST has {node_count} nodes (max {MAX_AST_NODES}). Keep problems concise.")
 
     for node in ast.walk(tree):
         if isinstance(node, BANNED_NODES):
@@ -182,26 +194,78 @@ def _build_margin_extractor(
 
 
 # --------------------------------------------------------------------------------------------------
-# Loading
+# Metadata & Loading
 # --------------------------------------------------------------------------------------------------
 
-def load_problem(py_path: Path) -> Problem:
+def check_handle(value: str, field_name: str, where: str, historical: bool = False) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{where} must set '{field_name}'.")
+    if not historical and not HANDLE_RE.fullmatch(value):
+        raise ValueError(f"{where}: '{field_name}' must be a GitHub handle like '@octocat', got {value!r}.")
+    return value
+
+
+def validate_meta(meta: Dict[str, Any], where: str) -> Dict[str, Any]:
+    """Shared checks for problem metadata in `README.md`."""
+    tag = meta.get("tag", "original")
+    if tag not in TAGS:
+        raise ValueError(f"{where}: tag must be one of {TAGS}, got {tag!r}.")
+    meta["tag"] = tag
+    if tag == "classic" and not meta.get("historical"):
+        for key in ("source", "source_id", "level"):
+            if not str(meta.get(key, "")).strip():
+                raise ValueError(f"{where}: classic problems must set {key} (source, source_id, level).")
+        meta["level"] = str(meta["level"]).strip()
+        if meta["level"] not in LEVELS:
+            raise ValueError(f"{where}: level must be 1, 2 or 3, got {meta['level']!r}.")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*:[A-Za-z0-9._/-]+", str(meta["source_id"])):
+            raise ValueError(f"{where}: source_id must look like 'erdos:123' or 'oeis:A000045'.")
+    if tag == "original" and meta.get("imported"):
+        raise ValueError(f"{where}: only classic problems can be imported.")
+    return meta
+
+
+def parse_front_matter(text: str) -> Tuple[Dict[str, str], str]:
+    """Split a Markdown `---` front-matter block (`key: value` lines) from the body."""
+    meta: Dict[str, str] = {}
+    body = text
+    if text.startswith("---"):
+        head, sep, rest = text[3:].partition("\n---")
+        if sep:
+            body = rest[rest.find("\n") + 1:] if "\n" in rest else ""
+            for line in head.strip().splitlines():
+                if line.lstrip().startswith("#"):
+                    continue
+                key, colon, val = line.partition(":")
+                if colon:
+                    meta[key.strip().lower()] = val.strip().strip("\"'")
+    return meta, body
+
+
+def load_problem(
+    py_path: Path,
+    problem_id: Optional[str] = None,
+    statement_override: str = "",
+    default_formalizer: str = "",
+    historical_override: Optional[bool] = None,
+) -> Problem:
     if not py_path.exists():
         raise FileNotFoundError(f"Problem file not found: {py_path}")
     source = py_path.read_text(encoding="utf-8")
     tree = verify_problem_ast(source, str(py_path))
 
-    statement = (ast.get_docstring(tree) or "").strip()
+    pid = problem_id or (py_path.parent.name if py_path.stem == "problem" else py_path.stem)
+    doc = (ast.get_docstring(tree) or "").strip()
+    statement = statement_override.strip() or doc
     if not statement:
-        raise ValueError(f"{py_path.name} must begin with a module docstring stating the problem.")
+        raise ValueError(f"{py_path}: problem must have a statement in README.md or a module docstring.")
 
     domain_name = _infer_domain(tree)
     if domain_name is None:
         raise ValueError(f"{py_path.name}: annotate `domain(x: <Type>)` with one of {sorted(TYPE_TO_DOMAIN)}.")
     domain_spec = get_domain(domain_name)
 
-    # Run the imports alone first so no module object (e.g. `from typing import sys`) is ever reachable
-    # by contributor code, then run the rest of the file.
+    # Run imports alone first so no module object (e.g. `from typing import sys`) is reachable by contributor code.
     imports = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
     rest = [n for n in tree.body if not isinstance(n, (ast.Import, ast.ImportFrom))]
     env: Dict[str, Any] = {"__name__": "hee_problem"}
@@ -212,19 +276,27 @@ def load_problem(py_path: Path) -> Problem:
     with time_limit(EVAL_TIMEOUT_S):
         exec(compile(ast.Module(body=rest, type_ignores=[]), str(py_path), "exec"), env)
 
-    historical = env.get("HISTORICAL", False) is True
-    proposer = env.get("PROPOSER")
-    if not isinstance(proposer, str) or not proposer.strip():
-        raise ValueError(f"{py_path.name} must set `PROPOSER = '@github-handle'`.")
-    if not historical and not re.fullmatch(r"@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})", proposer):
-        raise ValueError(f"{py_path.name}: PROPOSER must be a GitHub handle like '@octocat', got {proposer!r}.")
-    meta = read_python_meta(env, py_path.name, historical)
+    historical = (env.get("HISTORICAL", False) is True) if historical_override is None else historical_override
+
+    def _str_var(key: str) -> str:
+        val = env.get(key, "")
+        if not isinstance(val, str):
+            raise ValueError(f"{py_path.name}: {key} must be a string.")
+        return val.strip()
+
+    formalizer = _str_var("FORMALIZER") or _str_var("PROPOSER") or default_formalizer
+    check_handle(formalizer, "FORMALIZER", py_path.name, historical)
+
+    claim = _str_var("CLAIM") or "forall"
+    if claim not in CLAIMS:
+        raise ValueError(f"{py_path.name}: CLAIM must be 'forall' or 'exists', got {claim!r}.")
+    meta = {"claim": claim, "agent": _str_var("AGENT"), "historical": historical}
 
     margin_fn, expr_str = _build_margin_extractor(tree, str(py_path), env)
     return Problem(
-        problem_id=py_path.stem,
+        problem_id=pid,
         statement=statement,
-        proposer=proposer,
+        formalizer=formalizer,
         historical=historical,
         path=py_path,
         source=source,
@@ -238,74 +310,9 @@ def load_problem(py_path: Path) -> Problem:
     )
 
 
-TAGS = ("original", "classic")
-# Classic difficulty levels, judged from the problem's standing in the literature:
-# 1 open question (a paper, OEIS, MathOverflow, an Erdős problem without a prize), 2 recognized problem (well known
-# in its field, open 20+ years, or with a prize), 3 world-famous problem (known far beyond its field).
-LEVELS = ("1", "2", "3")
-CLAIMS = ("forall", "exists")
-
-
-def validate_meta(meta: Dict[str, Any], where: str) -> Dict[str, Any]:
-    """Shared checks for problem metadata, whatever the file format."""
-    tag = meta.get("tag", "original")
-    if tag not in TAGS:
-        raise ValueError(f"{where}: tag must be one of {TAGS}, got {tag!r}.")
-    meta["tag"] = tag
-    if tag == "classic" and not meta.get("historical"):
-        for key in ("source", "source_id", "level"):
-            if not str(meta.get(key, "")).strip():
-                raise ValueError(f"{where}: classic problems must set {key.upper()} (source, source_id, level).")
-        meta["level"] = str(meta["level"]).strip()
-        if meta["level"] not in LEVELS:
-            raise ValueError(f"{where}: LEVEL must be 1, 2 or 3, got {meta['level']!r}.")
-        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*:[A-Za-z0-9._/-]+", str(meta["source_id"])):
-            raise ValueError(f"{where}: source_id must look like 'erdos:123' or 'oeis:A000045'.")
-    if tag == "original" and meta.get("imported"):
-        raise ValueError(f"{where}: only classic problems can be IMPORTED.")
-    formalizes = meta.get("formalizes")
-    if formalizes and not ID_RE.match(str(formalizes)):
-        raise ValueError(f"{where}: FORMALIZES must be a problem ID like HEE-T-0003.")
-    return meta
-
-
-def read_python_meta(env: Dict[str, Any], where: str, historical: bool) -> Dict[str, Any]:
-    def text(key: str) -> str:
-        val = env.get(key, "")
-        if not isinstance(val, str):
-            raise ValueError(f"{where}: {key} must be a string.")
-        return val.strip()
-
-    claim = text("CLAIM") or "forall"
-    if claim not in CLAIMS:
-        raise ValueError(f"{where}: CLAIM must be 'forall' or 'exists', got {claim!r}.")
-    meta = {
-        "tag": text("TAG") or "original",
-        "agent": text("AGENT"),
-        "source": text("SOURCE"),
-        "source_id": text("SOURCE_ID"),
-        "level": str(env.get("LEVEL", "")).strip(),
-        "claim": claim,
-        "formalizes": text("FORMALIZES"),
-        "imported": env.get("IMPORTED", False) is True,
-        "historical": historical,
-    }
-    return validate_meta(meta, where)
-
-
-def check_problem_id(problem: Problem) -> None:
-    """IDs look like HEE-G-0042 (or HEE-G-0042-v2); the letter must match the domain and its folder."""
-    m = ID_RE.match(problem.problem_id)
-    if not m:
-        raise ValueError(f"{problem.problem_id}: IDs must look like HEE-G-0042 or HEE-G-0042-v2.")
-    expected = PREFIX_TO_DOMAIN.get(m.group(1))
-    if expected != problem.domain_spec.name:
-        raise ValueError(
-            f"{problem.problem_id}: prefix {m.group(1)!r} does not match domain {problem.domain_spec.name!r} "
-            f"(use HEE-{problem.domain_spec.prefix}-NNNN)."
-        )
-    if problem.path.parent.name != problem.domain_spec.name:
-        raise ValueError(f"{problem.problem_id}: file must live in problems/{problem.domain_spec.name}/.")
+def check_problem_id(problem_id: str) -> None:
+    if not ID_RE.match(problem_id):
+        raise ValueError(f"{problem_id}: IDs must look like HEE-0042 or HEE-0042-v2.")
 
 
 class _Normalize(ast.NodeTransformer):
@@ -333,7 +340,7 @@ def fingerprint(problem: Problem) -> str:
 
 
 # --------------------------------------------------------------------------------------------------
-# Evaluation
+# Evaluation & Pre-check
 # --------------------------------------------------------------------------------------------------
 
 def evaluate_solution(problem: Problem, payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -362,7 +369,6 @@ def evaluate_solution(problem: Problem, payload: Dict[str, Any]) -> Dict[str, An
             lhs, rhs, op = problem.margin_fn(obj)
             if isinstance(lhs, (int, float)) and isinstance(rhs, (int, float)):
                 gap = float(lhs - rhs) if op in ("<=", "<") else float(rhs - lhs)
-                # Floating-point invariants need a clear margin before a comparison counts as flipped.
                 if isinstance(lhs, float) or isinstance(rhs, float):
                     if not exists and not holds and gap <= FLOAT_MARGIN:
                         holds = True
@@ -383,17 +389,19 @@ def evaluate_solution(problem: Problem, payload: Dict[str, Any]) -> Dict[str, An
     }
 
 
-def validate_problem(py_path: Path) -> Dict[str, Any]:
-    """Lint the file, check its ID, and make sure the claim is not settled by >= 10 small pre-check inputs.
-
-    For a "forall" claim `check` must hold on every pre-check input; for an "exists" claim no pre-check
-    input may already be a witness.
-    """
-    prob = load_problem(py_path)
+def validate_problem(
+    py_path: Path,
+    problem_id: Optional[str] = None,
+    statement_override: str = "",
+    default_formalizer: str = "",
+    historical_override: Optional[bool] = None,
+) -> Dict[str, Any]:
+    """Lint `problem.py` and make sure the claim is not settled by >= 10 small pre-check inputs."""
+    prob = load_problem(py_path, problem_id, statement_override, default_formalizer, historical_override)
     if not prob.historical:
-        check_problem_id(prob)
-    if "TODO" in prob.statement:
-        raise ValueError(f"{prob.problem_id}: replace the TODO docstring with your problem statement.")
+        check_problem_id(prob.problem_id)
+    if "TODO" in prob.statement or "TODO" in prob.source:
+        raise ValueError(f"{prob.problem_id}: remove TODO placeholders before submitting.")
     tested = 0
     for family, obj in prob.domain_spec.house_gate(PRECHECK_SEED):
         with time_limit(EVAL_TIMEOUT_S):
@@ -410,16 +418,17 @@ def validate_problem(py_path: Path) -> Dict[str, Any]:
         raise ValueError(
             f"{prob.problem_id}: domain(x) matched only {tested} pre-check inputs (need >= {MIN_PRECHECK_INPUTS})."
         )
-    return {"problem_id": prob.problem_id, "domain": prob.domain_spec.name, "proposer": prob.proposer, "precheck": tested}
+    return {
+        "problem_id": prob.problem_id,
+        "domain": prob.domain_spec.name,
+        "formalizer": prob.formalizer,
+        "precheck": tested,
+    }
 
 
 # --------------------------------------------------------------------------------------------------
-# Closing files: <ID>.disproof.json (counterexample) and <ID>.proof.json (witness)
+# Closing JSON files: counterexample.json (forall) and witness.json (exists)
 # --------------------------------------------------------------------------------------------------
-
-HANDLE_RE = re.compile(r"@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
-PAYLOAD_KEYS = ("counterexample", "witness", "solution")  # "solution": legacy v0.2 files
-
 
 def extract_solution_payload(data: Dict[str, Any]) -> Dict[str, Any]:
     """Accept a full closing JSON file, or just the bare `x` object."""
@@ -431,39 +440,16 @@ def extract_solution_payload(data: Dict[str, Any]) -> Dict[str, Any]:
     return data
 
 
-def parse_front_matter(text: str) -> Tuple[Dict[str, str], str]:
-    """Split a Markdown/Lean-comment style `---` front-matter block (`key: value` lines) from the body."""
-    meta: Dict[str, str] = {}
-    body = text
-    if text.startswith("---"):
-        head, sep, rest = text[3:].partition("\n---")
-        if sep:
-            body = rest[rest.find("\n") + 1:] if "\n" in rest else ""
-            for line in head.strip().splitlines():
-                key, colon, val = line.partition(":")
-                if colon:
-                    meta[key.strip().lower()] = val.strip().strip("\"'")
-    return meta, body
-
-
-def check_handle(value: str, field_name: str, where: str, historical: bool = False) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{where} must set '{field_name}'.")
-    if not historical and not HANDLE_RE.fullmatch(value):
-        raise ValueError(f"{where}: '{field_name}' must be a GitHub handle like '@octocat', got {value!r}.")
-    return value
-
-
 def read_solution(problem: Problem, solution_path: Path) -> Dict[str, Any]:
-    """Verify `<ID>.disproof.json` (forall-claims) or `<ID>.proof.json` (exists-claims) by machine."""
+    """Verify `counterexample.json` (forall-claims) or `witness.json` (exists-claims) by machine."""
     data = json.loads(solution_path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"{solution_path.name} must be a JSON object.")
     solver = check_handle(data.get("solver", ""), "solver", solution_path.name, problem.historical)
     name = solution_path.name
-    expected = ".proof.json" if problem.claim == "exists" else (".disproof.json", ".solution.json")
-    if not name.endswith(expected):
-        kind = "a witness in <ID>.proof.json" if problem.claim == "exists" else "a counterexample in <ID>.disproof.json"
+    expected = ("witness.json",) if problem.claim == "exists" else ("counterexample.json",)
+    if name not in expected:
+        kind = "witness.json" if problem.claim == "exists" else "counterexample.json"
         raise ValueError(f"{name}: {problem.problem_id} is a {problem.claim}-claim, so it is closed by {kind}.")
     payload = extract_solution_payload(data)
     result = evaluate_solution(problem, payload)
@@ -484,10 +470,7 @@ def read_solution(problem: Problem, solution_path: Path) -> Dict[str, Any]:
 # --------------------------------------------------------------------------------------------------
 
 def search_solution(problem: Problem, steps: int = 3000, seed: int = 7) -> Optional[Dict[str, Any]]:
-    """Simulated-annealing local search over mutations of the pre-check inputs.
-
-    Looks for a counterexample (forall-claims) or a witness (exists-claims).
-    """
+    """Simulated-annealing local search over mutations of the pre-check inputs."""
     rng = random.Random(seed)
     sign = -1.0 if problem.claim == "exists" else 1.0
     with time_limit(EVAL_TIMEOUT_S):

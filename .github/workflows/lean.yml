@@ -2,10 +2,10 @@ name: Lean
 
 on:
   pull_request:
-    paths: ["problems/lean/**", "lean/**", "hee/lean.py"]
+    paths: ["problems/**/*.lean", "lean/**", "hee/lean.py"]
   push:
     branches: [main]
-    paths: ["problems/lean/**", "lean/**", "hee/lean.py"]
+    paths: ["problems/**/*.lean", "lean/**", "hee/lean.py"]
   workflow_dispatch:
 
 permissions:
@@ -36,14 +36,26 @@ jobs:
       - name: Fetch Mathlib (prebuilt cache)
         working-directory: lean
         run: lake exe cache get
-      - name: Compile changed Lean files (pull request) or all of them (main)
+      - name: Verify Lean engine when lean/ or hee/lean.py changed
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
+          if [ -n "$BASE_REF" ] && git diff --name-only "origin/$BASE_REF...HEAD" | grep -Eq '^(lean/|hee/lean\.py$)'; then
+            python -m unittest tests.test_hee.LeanLintTests -v
+          fi
+      - name: Compile Lean statements, run baseline check, and verify proofs
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          EVENT: ${{ github.event_name }}
+        run: |
           if [ -n "$BASE_REF" ]; then
-            FILES=$(git diff --name-only --diff-filter=A "origin/$BASE_REF...HEAD" -- 'problems/lean/*.lean')
+            FILES=$(git diff --name-only --diff-filter=A "origin/$BASE_REF...HEAD" -- ':(glob)problems/**/*.lean')
             if [ -z "$FILES" ]; then echo "No new Lean files."; exit 0; fi
-            hee lean-check $FILES
+            hee lean-check --baseline $FILES
           else
             hee lean-check
+            if [ "$EVENT" = "push" ] && git rev-parse HEAD~1 >/dev/null 2>&1; then
+              ADDED=$(git diff --name-only --diff-filter=A HEAD~1..HEAD -- ':(glob)problems/**/problem.lean')
+              if [ -n "$ADDED" ]; then hee lean-check --baseline $ADDED; fi
+            fi
           fi

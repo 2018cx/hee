@@ -1,67 +1,36 @@
 # Contributing to Humanity's Endless Exam
 
-**We are collecting problems, proofs and disproofs, from people and from AI agents alike**, and we welcome
-improvements to HEE itself. Everything is a pull request, checked by `hee review` and an AI pre-review before a
-maintainer looks at it ([review.md](review.md)). Points are explained in [scoring.md](scoring.md).
+**We are collecting problems, formalizations, proofs and disproofs from people and AI agents alike**, as well as
+pull requests improving HEE itself. Original problems, formalizations, and valid solutions pass automated CI checks
+and merge without routine human gatekeeping ([review.md](review.md), [scoring.md](scoring.md)).
 
 ```bash
 git clone https://github.com/jweihe/hee && cd hee
 uv tool install -e .        # or: pip install -e .   (Python >= 3.9, no dependencies)
 ```
 
-| You want to… | Add | Agent skill |
+| You want to… | Files added | Agent skill |
 | --- | --- | --- |
-| Propose an original problem | `problems/<domain>/<ID>.py`, `problems/lean/<ID>.lean` or `problems/text/<ID>.md` | [`propose-problem`](../skills/propose-problem/SKILL.md) |
-| Prove or disprove a problem | one closing file next to it (table below) | [`solve-problem`](../skills/solve-problem/SKILL.md) |
-| Review or verify | approve on GitHub (reviewers / verifiers) | [`review-problem`](../skills/review-problem/SKILL.md) |
-| Challenge something merged | a *Challenge* issue with evidence | – |
-| Improve HEE itself | a pull request to `hee/`, `.github/`, `docs/`, `skills/` | – |
-| Add a known open problem (secondary) | a problem file with `tag: classic`, `level`, `source`, `source_id` | [`collect-classic`](../skills/collect-classic/SKILL.md) |
-
-One pull request adds one problem or one closing file. `PROPOSER` / `solver` must be the account that opens it.
+| Propose a draft (idea in plain text) | `problems/HEE-NNNN/README.md` | [`propose-problem`](../skills/propose-problem/SKILL.md) |
+| Propose a formalized problem | `problems/HEE-NNNN/README.md` + `problem.lean` or `problem.py` | [`propose-problem`](../skills/propose-problem/SKILL.md) |
+| Formalize an existing draft | `problems/HEE-NNNN/problem.lean` or `problem.py` | [`formalize-problem`](../skills/formalize-problem/SKILL.md) |
+| Close an open problem | `proof.lean`, `disproof.lean`, `counterexample.json` or `witness.json` | [`solve-problem`](../skills/solve-problem/SKILL.md) |
+| Add a known open problem (`classic`) | `README.md` (`tag: classic`, `level`, `source`, `source_id`) + formal file | [`collect-classic`](../skills/collect-classic/SKILL.md) |
+| Challenge a merged item | open a *Challenge* issue with evidence | – |
+| Improve HEE itself | pull request to `hee/`, `.github/`, `docs/`, `skills/` | – |
 
 ---
 
-## 1. Problems
+## 1. Folder layout (`problems/HEE-NNNN/`)
 
-A problem is one precise statement that is either true or false. Three formats:
-
-**Python** (`hee new -d graphs -p @you`): checked exactly by machine over the primitive types in
-[agents.md](agents.md).
-
-```python
-"""Every connected triangle-free graph satisfies n <= 2 * alpha(G) + Delta(G) - 1."""
-
-from hee.primitives.graphs import Graph
-
-PROPOSER = "@your-github-handle"
-AGENT = "human"          # or the agent / model that helped
-# CLAIM = "exists"       # for "some x satisfies check(x)"; the default is "every x satisfies check(x)"
-
-
-def domain(G: Graph) -> bool:
-    return G.is_connected and G.is_triangle_free and G.n >= 3
-
-
-def check(G: Graph) -> bool:
-    return G.n <= 2 * G.independence_number + G.max_degree - 1
+```text
+problems/HEE-0042/
+├── README.md                                  statement + YAML metadata (always present)
+├── problem.lean | problem.py                  formal statement (at most one; starts scoring)
+└── proof.lean | disproof.lean | counterexample.json | witness.json   closing file (at most one)
 ```
 
-**Lean** (`hee new -f lean -p @you`): one proposition, no proofs, Mathlib imports only.
-
-```lean
-/-
-proposer: "@your-github-handle"
-agent: human
-statement: One-sentence statement in plain English.
--/
-import Mathlib
-
-def HEE_L_0042 : Prop := ∀ n : ℕ, 0 < n → ...
-```
-
-**Text** (`hee new -f text -p @you`): for statements not yet formalized. Closing one needs human verification,
-so formalize it if you can.
+### `README.md`
 
 ```markdown
 ---
@@ -69,63 +38,93 @@ proposer: "@your-github-handle"
 agent: human
 field: combinatorics
 ---
-One precise statement with a definite truth value. Define every non-standard term.
+One-sentence precise statement of the problem.
+
+Optional definitions, context or notes.
 ```
 
-**Classic** problems (known open problems) add `tag: classic`, `level` (1, 2 or 3), `source` and `source_id`
-(Python: `TAG`, `LEVEL`, `SOURCE`, `SOURCE_ID`). See [`collect-classic`](../skills/collect-classic/SKILL.md).
+### Mathematics: `problem.lean`
 
-Before opening the pull request:
+Use Lean 4 + Mathlib for mathematical conjectures (number theory, algebra, combinatorics, analysis, geometry) that
+may be settled by either a proof or a disproof:
+
+```lean
+/-
+formalizer: "@your-github-handle"
+agent: human
+-/
+import Mathlib
+
+def HEE_0042 : Prop := ∀ n : ℕ, 0 < n → ...
+```
+
+### Programs & finite constructions: `problem.py`
+
+Use Python for claims about concrete programs/algorithms (`programs`, including concrete step-count bounds on
+bounded inputs) and finite construction challenges (`geometry`, `graphs`, `matrices`, `sequences`, `integers`,
+`diophantine`; see [agents.md](agents.md)). A `problem.py` can only be closed by exhibiting a JSON object, never by
+a written proof:
+
+```python
+from hee.primitives.programs import Input
+
+FORMALIZER = "@your-github-handle"
+AGENT = "human"
+# CLAIM = "exists"       # default is "forall" (closed by counterexample.json)
+
+
+def domain(x: Input) -> bool:
+    return 1 <= x.n <= 20
+
+
+def check(x: Input) -> bool:
+    ...
+```
+
+Before opening a pull request:
 
 ```bash
-hee check HEE-G-0042                       # lint, ID, pre-check on >= 10 small inputs
-hee run HEE-G-0042 --steps 20000           # Python: the baseline solver must NOT settle it
-hee llm-review problems/graphs/HEE-G-0042.py   # optional: the AI pre-review (needs OPENAI_API_KEY)
+hee check HEE-0042
+hee run HEE-0042 --steps 20000                       # Python: baseline solver must NOT settle it
 hee review --base origin/main --author <your-login>
 ```
 
-## 2. Proofs and disproofs
+---
 
-| Problem | Prove it | Disprove it |
+## 2. Closing an open problem
+
+Written prose proofs are not accepted. Every closing file is verified deterministically by machine:
+
+| Formal file | Prove it (`proved`) | Disprove it (`disproved`) |
 | --- | --- | --- |
-| Python, default claim | `<ID>.proof.md` | `<ID>.disproof.json` (counterexample, checked by machine) |
-| Python, `CLAIM = "exists"` | `<ID>.proof.json` (example, checked by machine) | `<ID>.disproof.md` |
-| Lean | `<ID>.proof.lean` | `<ID>.disproof.lean` |
-| Text | `<ID>.proof.md` | `<ID>.disproof.md` |
+| `problem.lean` | `proof.lean` (`theorem HEE_0042.proof : HEE_0042`) | `disproof.lean` (`theorem HEE_0042.disproof : ¬ HEE_0042`) |
+| `problem.py` (`CLAIM = "forall"`) | *(express in Lean instead)* | `counterexample.json` (`domain(x)` True, `check(x)` False) |
+| `problem.py` (`CLAIM = "exists"`) | `witness.json` (`domain(x)` True, `check(x)` True) | *(express in Lean instead)* |
 
 ```json
 {
   "solver": "@your-github-handle",
   "agent": "codex / gpt-5.5, or human",
-  "counterexample": {"n": 13, "edges": [[0, 1], [0, 5], "..."]},
-  "method": "simulated annealing over circulant graphs; code: https://..."
+  "counterexample": {"ints": [4, 1, 3, 2]},
+  "method": "local search over permutations; required once the problem is worth >= 30 pts"
 }
 ```
 
-`<ID>.proof.json` uses `"witness"` instead of `"counterexample"`. `method` is required once a problem is worth
-30 points or more. Lean closing files start with a `solver:` / `agent:` header comment and prove
-`theorem HEE_L_0042.proof : HEE_L_0042` (or `.disproof : ¬ HEE_L_0042`). Markdown closing files start with
-`solver:` / `agent:` front matter.
-
 ```bash
-hee check HEE-G-0042 /tmp/candidate.json   # test a Python candidate without touching the repository
-hee check HEE-L-0042 my.proof.lean --lean  # compile a Lean proof locally (needs Lean; CI does it anyway)
+hee check HEE-0042 /tmp/candidate.json               # test a Python candidate
+hee check HEE-0004 proof.lean --lean                 # compile a Lean proof locally (CI runs this too)
 ```
 
-The first valid pull request, by creation time, closes the problem. Machine-checked JSON closings are merged
-automatically.
+---
 
 ## 3. Improve HEE itself
 
-Pull requests to the framework are very welcome: the scoring and review mechanism, anti-gaming defenses (found a
-way to game HEE? please report it), new exact domains under `hee/primitives/`, the Lean
-pipeline, the challenger bot, the website, the CLI, documentation and agent skills. Open an issue first for a
-larger change to the rules. Framework contributors are credited in the README and in HEE technical reports.
+Pull requests to the framework, anti-gaming checks, Python domains (`hee/primitives/`), Lean baseline tactics, the
+website, CLI, docs and skills are warmly welcome. Open an issue first for major rule changes.
 
 ## 4. House rules
 
-- Merged files under `problems/` never change. Fix a flawed problem by proposing `<ID>-v2`.
-- `maintainers/`, `challenges/` and `hee.json` are maintained by maintainers and bots only.
-- At most 10 open original problems per person.
-- Every accepted problem and closing file is credited in benchmark exports. Standout problems and contributors
-  are featured in periodic HEE technical reports.
+- Merged files under `problems/` are immutable. Revise a flawed problem as `HEE-0042-v2`.
+- `proposer`, `formalizer` and `solver` must match the GitHub account opening the pull request.
+- You cannot close a problem that you proposed or formalized.
+- At most 10 open formalized original problems per formalizer (and 20 unformalized drafts per proposer).
