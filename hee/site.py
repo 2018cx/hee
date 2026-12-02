@@ -131,18 +131,12 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   /* How it works: Propose -> Admit -> (Survive | Solve) -> Collect */
   .flow { display: grid; grid-template-columns: 1fr 44px 1fr 44px 1fr 44px 1fr; height: 340px; }
   .flow { --f-bg: color-mix(in srgb, var(--text) 4.5%, var(--bg)); --f-line: color-mix(in srgb, var(--text) 19%, var(--bg)); --f-chip: color-mix(in srgb, var(--text) 10%, var(--bg)); --f-arrow: color-mix(in srgb, var(--text) 55%, var(--bg)); }
-  /* one warm-stone ramp: light at the start, darkest at the result (inverted in dark mode) */
-  .t1 { --c-bg: #f5f4f0; --c-line: #dfdbd3; --c-chip: #e7e4dd; }
-  .t2 { --c-bg: #ebe8e2; --c-line: #d5d1c8; --c-chip: #dbd7cf; }
-  .t3 { --c-bg: #dfdbd3; --c-line: #cac5ba; --c-chip: #cfcabf; }
-  .t5 { --c-bg: #2b2a27; --c-line: #2b2a27; --c-chip: #3b3935; --c-shelf: #3a3834; --c-shelf-line: #4b4944;
-        --text: #f2f1ed; --muted: #d2cfc7; --faint: #9c988f; }
+  /* warm stone: the steps share one tone; Collect is a shade deeper, with light shelves */
+  .t1, .t2, .t3 { --c-bg: #efede8; --c-line: #d9d5cc; --c-chip: #e1ded7; }
+  .t5 { --c-bg: #e2ded5; --c-line: #cdc8bd; --c-chip: #d2cdc3; --c-shelf: #faf9f7; --c-shelf-line: #d6d1c7; }
   @media (prefers-color-scheme: dark) {
-    .t1 { --c-bg: #1b1b19; --c-line: #2e2d2a; --c-chip: #2a2a27; }
-    .t2 { --c-bg: #242421; --c-line: #363531; --c-chip: #33322f; }
-    .t3 { --c-bg: #302f2b; --c-line: #43413c; --c-chip: #403e3a; }
-    .t5 { --c-bg: #e4e1d9; --c-line: #e4e1d9; --c-chip: #d3cfc6; --c-shelf: #f4f3ef; --c-shelf-line: #cdc9bf;
-          --text: #1b1b1a; --muted: #43413d; --faint: #7d7a73; --accent: #1f4f8a; }
+    .t1, .t2, .t3 { --c-bg: #21211e; --c-line: #353430; --c-chip: #302f2c; }
+    .t5 { --c-bg: #2d2c28; --c-line: #43413c; --c-chip: #3c3a36; --c-shelf: #191917; --c-shelf-line: #3a3935; }
   }
   .fcard { position: relative; border: 1px solid var(--c-line, var(--f-line)); border-radius: 10px; background: var(--c-bg, var(--f-bg)); color: var(--text); padding: 20px 20px 18px; display: flex; flex-direction: column; justify-content: center; transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s, border-color .22s; }
   .fcard:hover { transform: translateY(-3px) scale(1.025); border-color: var(--f-arrow); box-shadow: 0 10px 28px -12px rgba(27,27,26,.22); z-index: 1; }
