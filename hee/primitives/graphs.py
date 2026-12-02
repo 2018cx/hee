@@ -52,14 +52,14 @@ class Graph:
     @classmethod
     def from_json(cls, data: Dict[str, Any]) -> "Graph":
         if not isinstance(data, dict) or "n" not in data or "edges" not in data:
-            raise ValueError("Graph JSON witness must be an object with 'n' and 'edges'.")
+            raise ValueError("Graph solution JSON must be an object with 'n' and 'edges'.")
         return cls(data["n"], data["edges"])
 
     def to_json(self) -> Dict[str, Any]:
         return {"n": self._n, "edges": [[u, v] for u, v in self._edges]}
 
-    def witness_complexity(self) -> Tuple[int, int]:
-        """Lexicographic complexity key (n, m) used for Minimal Counterexample Shrinking."""
+    def complexity(self) -> Tuple[int, int]:
+        """Lexicographic complexity key (n, m) (smaller is simpler)."""
         return (self._n, len(self._edges))
 
     @property

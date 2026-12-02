@@ -38,7 +38,7 @@ def isqrt(n: int) -> int:
 
 
 class PosInt:
-    """Single positive integer witness `n` (1 <= n <= 10^9)."""
+    """Single positive integer `n` (1 <= n <= 10^9)."""
 
     def __init__(self, val: int) -> None:
         if not isinstance(val, int) or isinstance(val, bool):
@@ -50,13 +50,13 @@ class PosInt:
     @classmethod
     def from_json(cls, data: Dict[str, Any]) -> "PosInt":
         if not isinstance(data, dict) or "val" not in data:
-            raise ValueError("PosInt JSON witness must be {'val': <int>}.")
+            raise ValueError("PosInt solution JSON must be {'val': <int>}.")
         return cls(data["val"])
 
     def to_json(self) -> Dict[str, Any]:
         return {"val": self._val}
 
-    def witness_complexity(self) -> Tuple[int, int]:
+    def complexity(self) -> Tuple[int, int]:
         return (self._val, 1)
 
     @property
@@ -65,7 +65,7 @@ class PosInt:
 
 
 class IntTuple:
-    """Tuple of positive integers `(a_1, ..., a_k)` for Diophantine conjectures."""
+    """Tuple of positive integers `(a_1, ..., a_k)` for Diophantine problems."""
 
     def __init__(self, values: Sequence[int]) -> None:
         if not isinstance(values, (list, tuple)) or len(values) < 2 or len(values) > MAX_TUPLE_LEN:
@@ -82,13 +82,13 @@ class IntTuple:
     @classmethod
     def from_json(cls, data: Dict[str, Any]) -> "IntTuple":
         if not isinstance(data, dict) or "values" not in data:
-            raise ValueError("IntTuple JSON witness must be {'values': [a, b, ...]}.")
+            raise ValueError("IntTuple solution JSON must be {'values': [a, b, ...]}.")
         return cls(data["values"])
 
     def to_json(self) -> Dict[str, Any]:
         return {"values": list(self._values)}
 
-    def witness_complexity(self) -> Tuple[int, int]:
+    def complexity(self) -> Tuple[int, int]:
         return (max(self._values), sum(self._values))
 
     @property

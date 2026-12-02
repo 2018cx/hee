@@ -37,13 +37,13 @@ class IntMatrix:
     @classmethod
     def from_json(cls, data: Dict[str, Any]) -> "IntMatrix":
         if not isinstance(data, dict) or "rows" not in data:
-            raise ValueError("IntMatrix JSON witness must contain 'rows'.")
+            raise ValueError("IntMatrix solution JSON must contain 'rows'.")
         return cls(data["rows"])
 
     def to_json(self) -> Dict[str, Any]:
         return {"rows": [list(r) for r in self._rows]}
 
-    def witness_complexity(self) -> Tuple[int, int]:
+    def complexity(self) -> Tuple[int, int]:
         l1 = sum(abs(x) for r in self._rows for x in r)
         return (self._n, l1)
 

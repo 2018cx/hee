@@ -28,13 +28,13 @@ class IntSet:
     @classmethod
     def from_json(cls, data: Dict[str, Any]) -> "IntSet":
         if not isinstance(data, dict) or "elements" not in data:
-            raise ValueError("IntSet JSON witness must contain 'elements'.")
+            raise ValueError("IntSet solution JSON must contain 'elements'.")
         return cls(data["elements"])
 
     def to_json(self) -> Dict[str, Any]:
         return {"elements": list(self._elements)}
 
-    def witness_complexity(self) -> Tuple[int, int]:
+    def complexity(self) -> Tuple[int, int]:
         return (len(self._elements), self.span)
 
     @property

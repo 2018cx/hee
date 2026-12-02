@@ -1,34 +1,45 @@
-"""Deterministic AST validator, single-file problem loader, and local-search solver."""
+"""Problem loader, static safety lint, solution / proof verification, and the baseline local-search solver.
+
+Note: the AST lint below keeps problem files small, pure and deterministic and blocks the obvious
+escape hatches, but it is *not* a security boundary. Untrusted pull requests are only ever executed
+inside disposable CI runners.
+"""
 
 from __future__ import annotations
 
 import ast
+from contextlib import contextmanager
 from dataclasses import dataclass
 import json
+import math
 from pathlib import Path
 import random
-from typing import Any, Callable, Dict, Optional, Tuple
+import re
+import signal
+import threading
+import types
+from typing import Any, Callable, Dict, Iterator, Optional, Tuple
 
-from hee.primitives import DOMAINS, DomainSpec, get_domain
+from hee.primitives import DOMAINS, PREFIX_TO_DOMAIN, TYPE_TO_DOMAIN, DomainSpec, get_domain
 
-ALLOWED_IMPORT_PREFIXES = (
-    "__future__", "math", "fractions", "itertools", "functools",
-    "collections", "typing", "hee.primitives",
+ALLOWED_MODULES = (
+    "__future__", "math", "fractions", "itertools", "functools", "collections", "typing", "hee.primitives",
 )
+# Modules that may be bound as names (`import math`); everything else must be `from X import name`.
+ALLOWED_MODULE_VALUES = {"math", "itertools"}
 BANNED_NAMES = {
-    "open", "eval", "exec", "compile", "__import__", "input", "breakpoint",
-    "globals", "locals", "vars", "getattr", "setattr", "delattr",
+    "open", "eval", "exec", "compile", "__import__", "input", "breakpoint", "help", "exit", "quit",
+    "globals", "locals", "vars", "dir", "getattr", "setattr", "delattr", "type", "object", "super",
+    "memoryview", "classmethod", "staticmethod", "property", "format",
 }
+BANNED_ATTRS = {"format", "format_map", "mro"}
+BANNED_NODES = (ast.ClassDef, ast.AsyncFunctionDef, ast.With, ast.AsyncWith, ast.Global, ast.Nonlocal, ast.Await)
 MAX_AST_NODES = 200
 FLOAT_MARGIN = 1e-9
-
-TYPE_TO_DOMAIN = {
-    "PosInt": "integers",
-    "IntTuple": "diophantine",
-    "Graph": "graphs",
-    "IntMatrix": "matrices",
-    "IntSet": "sequences",
-}
+EVAL_TIMEOUT_S = 10.0
+MIN_PRECHECK_INPUTS = 10
+PRECHECK_SEED = 202612
+ID_RE = re.compile(r"^HEE-([A-Z])-(\d{4})(-v[2-9]\d*)?$")
 
 
 @dataclass
@@ -36,105 +47,134 @@ class Problem:
     problem_id: str
     statement: str
     proposer: str
-    opened_at: str
     historical: bool
     path: Path
     source: str
     domain_spec: DomainSpec
     domain_fn: Callable[[Any], bool]
     check_fn: Callable[[Any], bool]
-    margin_fn: Optional[Callable[[Any], Tuple[float, float, str]]]
+    margin_fn: Optional[Callable[[Any], Tuple[Any, Any, str]]]
     check_expr_str: str
+    tree: ast.Module
+
+    @property
+    def title(self) -> str:
+        return self.statement.splitlines()[0].strip()
 
 
-def _infer_domain_from_ast(tree: ast.Module) -> Optional[str]:
-    for node in tree.body:
-        if isinstance(node, ast.Assign):
-            for target in node.targets:
-                if isinstance(target, ast.Name) and target.id == "DOMAIN" and isinstance(node.value, ast.Constant):
-                    return str(node.value.value)
-        if isinstance(node, ast.FunctionDef) and node.name == "domain" and node.args.args:
-            ann = node.args.args[0].annotation
-            if isinstance(ann, ast.Name) and ann.id in TYPE_TO_DOMAIN:
-                return TYPE_TO_DOMAIN[ann.id]
-            if isinstance(ann, ast.Constant) and str(ann.value) in TYPE_TO_DOMAIN:
-                return TYPE_TO_DOMAIN[str(ann.value)]
-    return None
+# --------------------------------------------------------------------------------------------------
+# Time limit
+# --------------------------------------------------------------------------------------------------
+
+@contextmanager
+def time_limit(seconds: float) -> Iterator[None]:
+    """Abort with TimeoutError after `seconds` (Unix main thread only; elsewhere a no-op)."""
+    usable = hasattr(signal, "SIGALRM") and threading.current_thread() is threading.main_thread()
+    if not usable:
+        yield
+        return
+
+    def _raise(signum: int, frame: Any) -> None:
+        raise TimeoutError(f"evaluation exceeded {seconds:g}s")
+
+    previous = signal.signal(signal.SIGALRM, _raise)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
 
 
-def _build_margin_extractor(
-    tree: ast.Module, filename: str, env: Dict[str, Any]
-) -> Tuple[Optional[Callable[[Any], Tuple[float, float, str]]], str]:
-    for node in tree.body:
-        if isinstance(node, ast.FunctionDef) and node.name == "check" and len(node.args.args) == 1:
-            if not node.body:
-                break
-            last_stmt = node.body[-1]
-            if isinstance(last_stmt, ast.Return) and isinstance(last_stmt.value, ast.Compare):
-                cmp_node = last_stmt.value
-                if len(cmp_node.ops) == 1 and len(cmp_node.comparators) == 1:
-                    op_map = {ast.LtE: "<=", ast.Lt: "<", ast.GtE: ">=", ast.Gt: ">", ast.Eq: "==", ast.NotEq: "!="}
-                    op_str = op_map.get(type(cmp_node.ops[0]))
-                    expr_str = ast.unparse(cmp_node) if hasattr(ast, "unparse") else ""
-                    if op_str in ("<=", "<", ">=", ">"):
-                        prefix_stmts = node.body[:-1]
-                        ret_tuple = ast.Return(
-                            value=ast.Tuple(
-                                elts=[cmp_node.left, cmp_node.comparators[0], ast.Constant(value=op_str)],
-                                ctx=ast.Load(),
-                            )
-                        )
-                        fn_def = ast.FunctionDef(
-                            name="_hee_lhs_rhs",
-                            args=node.args,
-                            body=list(prefix_stmts) + [ret_tuple],
-                            decorator_list=[],
-                        )
-                        mod = ast.Module(body=[fn_def], type_ignores=[])
-                        ast.fix_missing_locations(mod)
-                        local_ns: Dict[str, Any] = dict(env)
-                        exec(compile(mod, filename, "exec"), local_ns)
-                        return local_ns["_hee_lhs_rhs"], expr_str
-                    return None, expr_str
-            expr_str = (
-                ast.unparse(last_stmt.value)
-                if (isinstance(last_stmt, ast.Return) and last_stmt.value and hasattr(ast, "unparse"))
-                else "check(x)"
-            )
-            return None, expr_str
-    return None, "check(x)"
+# --------------------------------------------------------------------------------------------------
+# Static lint
+# --------------------------------------------------------------------------------------------------
+
+def _module_allowed(name: str) -> bool:
+    return any(name == m or name.startswith(m + ".") for m in ALLOWED_MODULES)
 
 
 def verify_problem_ast(source: str, filename: str = "<problem.py>") -> ast.Module:
-    """Verify deterministic pure-math subset and compact AST size."""
+    """Enforce the deterministic pure-math subset and a compact AST."""
     tree = ast.parse(source, filename=filename)
     node_count = sum(1 for _ in ast.walk(tree))
     if node_count > MAX_AST_NODES:
         raise ValueError(f"Problem AST has {node_count} nodes (max {MAX_AST_NODES}). Keep problems concise.")
 
-    defined_funcs = set()
     for node in ast.walk(tree):
+        if isinstance(node, BANNED_NODES):
+            raise ValueError(f"`{type(node).__name__}` is not allowed in problem files.")
         if isinstance(node, ast.Import):
             for alias in node.names:
-                if not alias.name.startswith(ALLOWED_IMPORT_PREFIXES):
-                    raise ValueError(f"Disallowed import: {alias.name!r}.")
+                if alias.name not in ALLOWED_MODULE_VALUES:
+                    raise ValueError(f"Disallowed import: {alias.name!r} (use `from <module> import <name>`).")
         elif isinstance(node, ast.ImportFrom):
             mod = node.module or ""
-            if not mod.startswith(ALLOWED_IMPORT_PREFIXES):
+            if node.level or not _module_allowed(mod):
                 raise ValueError(f"Disallowed import from: {mod!r}.")
+            if any(alias.name == "*" or alias.name.startswith("_") for alias in node.names):
+                raise ValueError("Star imports and private names are not allowed.")
         elif isinstance(node, ast.Name) and node.id in BANNED_NAMES:
             raise ValueError(f"Disallowed builtin identifier: {node.id!r}.")
-        elif isinstance(node, ast.Attribute) and node.attr.startswith("__"):
-            raise ValueError(f"Dunder attribute access is forbidden: {node.attr!r}.")
-        elif isinstance(node, ast.FunctionDef):
-            defined_funcs.add(node.name)
+        elif isinstance(node, ast.Name) and node.id.startswith("__") and node.id != "__name__":
+            raise ValueError(f"Dunder names are not allowed: {node.id!r}.")
+        elif isinstance(node, ast.Attribute) and (node.attr.startswith("_") or node.attr in BANNED_ATTRS):
+            raise ValueError(f"Attribute access is not allowed: {node.attr!r}.")
 
+    allowed_top = (ast.Import, ast.ImportFrom, ast.Assign, ast.AnnAssign, ast.FunctionDef)
+    for i, node in enumerate(tree.body):
+        is_docstring = i == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+        if not (is_docstring or isinstance(node, allowed_top)):
+            raise ValueError(f"Top-level `{type(node).__name__}` is not allowed; use constants and functions only.")
+
+    top_funcs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
     for required in ("domain", "check"):
-        if required not in defined_funcs:
+        if required not in top_funcs:
             raise ValueError(f"{filename} must define `{required}(x) -> bool`.")
-
     return tree
 
+
+def _infer_domain(tree: ast.Module) -> Optional[str]:
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "domain" and node.args.args:
+            ann = node.args.args[0].annotation
+            name = ann.id if isinstance(ann, ast.Name) else (str(ann.value) if isinstance(ann, ast.Constant) else "")
+            if name in TYPE_TO_DOMAIN:
+                return TYPE_TO_DOMAIN[name]
+    return None
+
+
+def _build_margin_extractor(
+    tree: ast.Module, filename: str, env: Dict[str, Any]
+) -> Tuple[Optional[Callable[[Any], Tuple[Any, Any, str]]], str]:
+    """If `check` ends in a single comparison `return lhs <op> rhs`, build a function returning (lhs, rhs, op)."""
+    op_map = {ast.LtE: "<=", ast.Lt: "<", ast.GtE: ">=", ast.Gt: ">", ast.Eq: "==", ast.NotEq: "!="}
+    for node in tree.body:
+        if not (isinstance(node, ast.FunctionDef) and node.name == "check" and len(node.args.args) == 1 and node.body):
+            continue
+        last = node.body[-1]
+        if not (isinstance(last, ast.Return) and last.value is not None):
+            return None, "check(x)"
+        expr_str = ast.unparse(last.value)
+        cmp = last.value
+        if not (isinstance(cmp, ast.Compare) and len(cmp.ops) == 1):
+            return None, expr_str
+        op = op_map.get(type(cmp.ops[0]))
+        if op not in ("<=", "<", ">=", ">"):
+            return None, expr_str
+        ret = ast.Return(value=ast.Tuple(elts=[cmp.left, cmp.comparators[0], ast.Constant(value=op)], ctx=ast.Load()))
+        fn = ast.FunctionDef(name="_hee_margin", args=node.args, body=list(node.body[:-1]) + [ret], decorator_list=[])
+        mod = ast.Module(body=[fn], type_ignores=[])
+        ast.fix_missing_locations(mod)
+        ns: Dict[str, Any] = dict(env)
+        exec(compile(mod, filename, "exec"), ns)
+        return ns["_hee_margin"], expr_str
+    return None, "check(x)"
+
+
+# --------------------------------------------------------------------------------------------------
+# Loading
+# --------------------------------------------------------------------------------------------------
 
 def load_problem(py_path: Path) -> Problem:
     if not py_path.exists():
@@ -146,31 +186,35 @@ def load_problem(py_path: Path) -> Problem:
     if not statement:
         raise ValueError(f"{py_path.name} must begin with a module docstring stating the problem.")
 
-    domain_name = _infer_domain_from_ast(tree)
-    if not domain_name or domain_name not in DOMAINS:
-        raise ValueError(
-            f"{py_path.name}: annotate `domain(x: <PrimitiveType>)` with one of {sorted(TYPE_TO_DOMAIN)} or set DOMAIN."
-        )
+    domain_name = _infer_domain(tree)
+    if domain_name is None:
+        raise ValueError(f"{py_path.name}: annotate `domain(x: <Type>)` with one of {sorted(TYPE_TO_DOMAIN)}.")
     domain_spec = get_domain(domain_name)
 
-    env: Dict[str, Any] = {}
-    exec(compile(tree, str(py_path), "exec"), env)
+    # Run the imports alone first so no module object (e.g. `from typing import sys`) is ever reachable
+    # by contributor code, then run the rest of the file.
+    imports = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
+    rest = [n for n in tree.body if not isinstance(n, (ast.Import, ast.ImportFrom))]
+    env: Dict[str, Any] = {"__name__": "hee_problem"}
+    exec(compile(ast.Module(body=imports, type_ignores=[]), str(py_path), "exec"), env)
+    for key, val in env.items():
+        if isinstance(val, types.ModuleType) and val.__name__ not in ALLOWED_MODULE_VALUES:
+            raise ValueError(f"{py_path.name}: name {key!r} binds module {val.__name__!r}; import functions instead.")
+    with time_limit(EVAL_TIMEOUT_S):
+        exec(compile(ast.Module(body=rest, type_ignores=[]), str(py_path), "exec"), env)
 
+    historical = env.get("HISTORICAL", False) is True
     proposer = env.get("PROPOSER")
-    opened_at = env.get("OPENED_AT")
-    if not isinstance(proposer, str) or not proposer.startswith("@"):
-        raise ValueError(f"{py_path.name} must set `PROPOSER = '@handle'`.")
-    if not isinstance(opened_at, str) or "T" not in opened_at:
-        raise ValueError(f"{py_path.name} must set ISO UTC `OPENED_AT = 'YYYY-MM-DDTHH:MM:SSZ'`.")
+    if not isinstance(proposer, str) or not proposer.strip():
+        raise ValueError(f"{py_path.name} must set `PROPOSER = '@github-handle'`.")
+    if not historical and not re.fullmatch(r"@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})", proposer):
+        raise ValueError(f"{py_path.name}: PROPOSER must be a GitHub handle like '@octocat', got {proposer!r}.")
 
-    historical = bool(env.get("HISTORICAL", False))
     margin_fn, expr_str = _build_margin_extractor(tree, str(py_path), env)
-
     return Problem(
         problem_id=py_path.stem,
         statement=statement,
         proposer=proposer,
-        opened_at=opened_at,
         historical=historical,
         path=py_path,
         source=source,
@@ -179,138 +223,196 @@ def load_problem(py_path: Path) -> Problem:
         check_fn=env["check"],
         margin_fn=margin_fn,
         check_expr_str=expr_str,
+        tree=tree,
     )
 
 
-def evaluate_solution(problem: Problem, solution_data: Dict[str, Any]) -> Dict[str, Any]:
-    obj = problem.domain_spec.from_json(solution_data)
-    in_domain = bool(problem.domain_fn(obj))
-    if not in_domain:
-        return {
-            "in_domain": False,
-            "holds": True,
-            "is_valid_solution": False,
-            "is_counterexample": False,
-            "complexity": obj.witness_complexity(),
-            "detail": "Input does not satisfy domain(x).",
-        }
+def check_problem_id(problem: Problem) -> None:
+    """IDs look like HEE-G-0042 (or HEE-G-0042-v2); the letter must match the domain and its folder."""
+    m = ID_RE.match(problem.problem_id)
+    if not m:
+        raise ValueError(f"{problem.problem_id}: IDs must look like HEE-G-0042 or HEE-G-0042-v2.")
+    expected = PREFIX_TO_DOMAIN.get(m.group(1))
+    if expected != problem.domain_spec.name:
+        raise ValueError(
+            f"{problem.problem_id}: prefix {m.group(1)!r} does not match domain {problem.domain_spec.name!r} "
+            f"(use HEE-{problem.domain_spec.prefix}-NNNN)."
+        )
+    if problem.path.parent.name != problem.domain_spec.name:
+        raise ValueError(f"{problem.problem_id}: file must live in problems/{problem.domain_spec.name}/.")
 
-    holds = bool(problem.check_fn(obj))
-    lhs_val = None
-    rhs_val = None
-    op_str = None
-    violation_gap = 0.0
 
-    if problem.margin_fn is not None:
-        lhs_raw, rhs_raw, op_str = problem.margin_fn(obj)
-        lhs_val = float(lhs_raw) if isinstance(lhs_raw, (int, float)) else lhs_raw
-        rhs_val = float(rhs_raw) if isinstance(rhs_raw, (int, float)) else rhs_raw
-        if isinstance(lhs_raw, float) or isinstance(rhs_raw, float):
-            if op_str in ("<=", "<"):
-                violation_gap = float(lhs_raw) - float(rhs_raw)
-                if not holds and violation_gap <= FLOAT_MARGIN:
+class _Normalize(ast.NodeTransformer):
+    def __init__(self, arg: str) -> None:
+        self.arg = arg
+
+    def visit_Name(self, node: ast.Name) -> ast.AST:
+        return ast.copy_location(ast.Name(id="x" if node.id == self.arg else node.id, ctx=node.ctx), node)
+
+    def visit_arg(self, node: ast.arg) -> ast.AST:
+        return ast.copy_location(ast.arg(arg="x" if node.arg == self.arg else node.arg, annotation=None), node)
+
+
+def fingerprint(problem: Problem) -> str:
+    """Structural fingerprint of `domain` + `check` (ignores docstrings, metadata and argument names)."""
+    parts = []
+    for node in problem.tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name in ("domain", "check"):
+            arg = node.args.args[0].arg if node.args.args else "x"
+            clone = ast.parse(ast.unparse(node)).body[0]
+            clone = _Normalize(arg).visit(clone)
+            clone.returns = None
+            parts.append(ast.dump(clone, annotate_fields=False))
+    return "\n".join(sorted(parts))
+
+
+# --------------------------------------------------------------------------------------------------
+# Evaluation
+# --------------------------------------------------------------------------------------------------
+
+def evaluate_solution(problem: Problem, payload: Dict[str, Any]) -> Dict[str, Any]:
+    """A valid solution is an `x` with `domain(x) == True` and `check(x) == False`."""
+    obj = problem.domain_spec.from_json(payload)
+    with time_limit(EVAL_TIMEOUT_S):
+        in_domain = bool(problem.domain_fn(obj))
+        if not in_domain:
+            return {
+                "in_domain": False,
+                "holds": True,
+                "is_valid_solution": False,
+                "complexity": obj.complexity(),
+                "detail": "Input does not satisfy domain(x).",
+            }
+        holds = bool(problem.check_fn(obj))
+        lhs = rhs = op = None
+        gap = 0.0
+        if problem.margin_fn is not None:
+            lhs, rhs, op = problem.margin_fn(obj)
+            if isinstance(lhs, (int, float)) and isinstance(rhs, (int, float)):
+                gap = float(lhs - rhs) if op in ("<=", "<") else float(rhs - lhs)
+                # Floating-point invariants need a clear margin before they count as violated.
+                if (isinstance(lhs, float) or isinstance(rhs, float)) and not holds and gap <= FLOAT_MARGIN:
                     holds = True
-            elif op_str in (">=", ">"):
-                violation_gap = float(rhs_raw) - float(lhs_raw)
-                if not holds and violation_gap <= FLOAT_MARGIN:
-                    holds = True
-        else:
-            if op_str in ("<=", "<"):
-                violation_gap = float(lhs_raw - rhs_raw)
-            elif op_str in (">=", ">"):
-                violation_gap = float(rhs_raw - lhs_raw)
-
+                lhs, rhs = float(lhs), float(rhs)
     return {
         "in_domain": True,
         "holds": holds,
         "is_valid_solution": not holds,
-        "is_counterexample": not holds,
-        "complexity": obj.witness_complexity(),
-        "lhs": lhs_val,
-        "rhs": rhs_val,
-        "op": op_str,
-        "violation_gap": violation_gap,
+        "complexity": obj.complexity(),
+        "lhs": lhs,
+        "rhs": rhs,
+        "op": op,
+        "violation_gap": gap,
     }
-
-
-evaluate_witness = evaluate_solution
 
 
 def validate_problem(py_path: Path) -> Dict[str, Any]:
-    """Check AST rules and verify that the problem passes the multi-family sanity suite."""
+    """Lint the file, check its ID, and require `check` to hold on >= 10 small pre-check inputs."""
     prob = load_problem(py_path)
-    samples = prob.domain_spec.house_gate(202612)
+    if not prob.historical:
+        check_problem_id(prob)
+    if "TODO" in prob.statement:
+        raise ValueError(f"{prob.problem_id}: replace the TODO docstring with your problem statement.")
     tested = 0
-    for fam, obj in samples:
-        if prob.domain_fn(obj):
+    for family, obj in prob.domain_spec.house_gate(PRECHECK_SEED):
+        with time_limit(EVAL_TIMEOUT_S):
+            inside = prob.domain_fn(obj)
+        if inside:
             tested += 1
-            res = evaluate_solution(prob, obj.to_json())
-            if res["is_valid_solution"]:
+            if evaluate_solution(prob, obj.to_json())["is_valid_solution"]:
                 raise ValueError(
-                    f"{prob.problem_id} failed sanity pre-check family {fam!r} on small input: {obj.to_json()}"
+                    f"{prob.problem_id} is false on a small pre-check input ({family}): {json.dumps(obj.to_json())}"
                 )
-    if tested < 10:
-        raise ValueError(f"{prob.problem_id}: domain(x) matched only {tested} pre-check inputs (need >= 10).")
+    if tested < MIN_PRECHECK_INPUTS:
+        raise ValueError(
+            f"{prob.problem_id}: domain(x) matched only {tested} pre-check inputs (need >= {MIN_PRECHECK_INPUTS})."
+        )
+    return {"problem_id": prob.problem_id, "domain": prob.domain_spec.name, "proposer": prob.proposer, "precheck": tested}
 
-    return {
-        "problem_id": prob.problem_id,
-        "domain": prob.domain_spec.name,
-        "proposer": prob.proposer,
-        "precheck_passed": tested,
-    }
+
+# --------------------------------------------------------------------------------------------------
+# Solutions and proofs
+# --------------------------------------------------------------------------------------------------
+
+HANDLE_RE = re.compile(r"@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
 
 def extract_solution_payload(data: Dict[str, Any]) -> Dict[str, Any]:
-    if "solution" in data and isinstance(data["solution"], dict):
+    """Accept a full `<ID>.solution.json` or just the bare `x` object."""
+    if isinstance(data.get("solution"), dict):
         return data["solution"]
-    if "witness" in data and isinstance(data["witness"], dict):
-        return data["witness"]
-    if "solver" not in data and "solved_at" not in data and "resolved_at" not in data:
-        return data
-    raise ValueError("Solution JSON must include a 'solution' object.")
+    if "solver" in data:
+        raise ValueError("Solution JSON must include a 'solution' object.")
+    return data
 
 
-def verify_solution_file(problem: Problem, solution_path: Path) -> Dict[str, Any]:
+def read_solution(problem: Problem, solution_path: Path) -> Dict[str, Any]:
     data = json.loads(solution_path.read_text(encoding="utf-8"))
-    payload = extract_solution_payload(data)
-    res = evaluate_solution(problem, payload)
-    if not res["is_valid_solution"]:
-        raise ValueError(f"Solution in {solution_path} did NOT solve {problem.problem_id}.")
-    return res
+    solver = data.get("solver")
+    if not isinstance(solver, str) or not solver.strip():
+        raise ValueError(f"{solution_path.name} must set 'solver'.")
+    if not problem.historical and not HANDLE_RE.fullmatch(solver):
+        raise ValueError(f"{solution_path.name}: 'solver' must be a GitHub handle like '@octocat'.")
+    result = evaluate_solution(problem, extract_solution_payload(data))
+    if not result["is_valid_solution"]:
+        raise ValueError(f"{solution_path.name} does NOT solve {problem.problem_id}.")
+    return {"solver": solver, "agent": str(data.get("agent", "")), "solution": data["solution"], "eval": result}
 
+
+def read_proof(problem: Problem, proof_path: Path) -> Dict[str, Any]:
+    """`<ID>.proof.md` starts with a front-matter block (`prover:`, optional `agent:`) followed by the proof."""
+    text = proof_path.read_text(encoding="utf-8")
+    meta: Dict[str, str] = {}
+    body = text
+    if text.startswith("---"):
+        head, sep, rest = text[3:].partition("\n---")
+        if sep:
+            body = rest.lstrip("-\n")
+            for line in head.strip().splitlines():
+                key, _, val = line.partition(":")
+                meta[key.strip()] = val.strip().strip("\"'")
+    prover = meta.get("prover", "")
+    if not prover or (not problem.historical and not HANDLE_RE.fullmatch(prover)):
+        raise ValueError(f"{proof_path.name} must start with front matter containing `prover: @github-handle`.")
+    if len(body.strip()) < 40:
+        raise ValueError(f"{proof_path.name}: the proof body is empty.")
+    return {"solver": prover, "agent": meta.get("agent", ""), "proof": body.strip()}
+
+
+# --------------------------------------------------------------------------------------------------
+# Baseline solver
+# --------------------------------------------------------------------------------------------------
 
 def search_solution(problem: Problem, steps: int = 3000, seed: int = 7) -> Optional[Dict[str, Any]]:
+    """Simulated-annealing local search over mutations of the pre-check inputs."""
     rng = random.Random(seed)
-    pool = [obj for _, obj in problem.domain_spec.house_gate(seed) if problem.domain_fn(obj)]
+    with time_limit(EVAL_TIMEOUT_S):
+        pool = [obj for _, obj in problem.domain_spec.house_gate(seed) if problem.domain_fn(obj)]
     if not pool:
         return None
 
+    def score(obj: Any) -> Tuple[Dict[str, Any], float]:
+        res = evaluate_solution(problem, obj.to_json())
+        return res, float(res.get("violation_gap", -1.0))
+
     cur = rng.choice(pool)
-    cur_res = evaluate_solution(problem, cur.to_json())
-    if cur_res["is_valid_solution"]:
-        return {"solution": cur.to_json(), "witness": cur.to_json(), "eval": cur_res, "step": 0}
-    cur_score = float(cur_res.get("violation_gap", -1.0))
+    res, cur_score = score(cur)
+    if res["is_valid_solution"]:
+        return {"solution": cur.to_json(), "eval": res, "step": 0}
 
     for step in range(1, steps + 1):
         if step % 250 == 0:
             cur = rng.choice(pool)
-            cur_res = evaluate_solution(problem, cur.to_json())
-            cur_score = float(cur_res.get("violation_gap", -1.0))
-
+            _, cur_score = score(cur)
         cand = problem.domain_spec.mutate(cur, rng)
-        if not problem.domain_fn(cand):
+        with time_limit(EVAL_TIMEOUT_S):
+            inside = problem.domain_fn(cand)
+        if not inside:
             continue
-        res = evaluate_solution(problem, cand.to_json())
+        res, cand_score = score(cand)
         if res["is_valid_solution"]:
-            return {"solution": cand.to_json(), "witness": cand.to_json(), "eval": res, "step": step}
-
-        cand_score = float(res.get("violation_gap", -1.0))
+            return {"solution": cand.to_json(), "eval": res, "step": step}
         temp = max(0.02, 1.0 - step / float(steps))
-        if cand_score >= cur_score or rng.random() < pow(2.71828, (cand_score - cur_score) / temp):
-            cur = cand
-            cur_score = cand_score
-
+        if cand_score >= cur_score or rng.random() < math.exp(max(-50.0, (cand_score - cur_score) / temp)):
+            cur, cur_score = cand, cand_score
     return None
-
-
-search_counterexample = search_solution
