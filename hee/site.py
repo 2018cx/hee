@@ -102,9 +102,9 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   .hero-tagline { font-size: 18px; color: var(--muted); line-height: 1.55; max-width: 620px; margin: 0 auto 28px; }
   @media (max-width: 640px) { .hero-tagline { font-size: 16px; } }
   .cta-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; }
-  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 6px; font-weight: 550; font-size: 14px; border: 1px solid var(--border-strong); color: var(--text); background: var(--card); transition: border-color .15s, background .15s; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 6px; font-weight: 550; font-size: 14px; border: 1px solid var(--border-strong); color: var(--text); background: var(--card); transition: border-color .15s, background .15s, transform .15s, box-shadow .15s; }
   .btn svg.i { width: 15px; height: 15px; stroke-width: 2; }
-  .btn:hover { border-color: var(--text); }
+  .btn:hover { border-color: var(--text); transform: translateY(-1px); box-shadow: 0 6px 16px -10px rgba(27,27,26,.35); }
   .btn-primary { background: var(--text); color: var(--bg); border-color: var(--text); }
   .btn-primary:hover { background: var(--muted); border-color: var(--muted); }
 
@@ -128,24 +128,41 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   .section-desc { font-size: 14.5px; color: var(--subtle); margin-top: 8px; max-width: 640px; }
   .panel { border-top: 1px solid var(--text); padding-top: 4px; }
 
-  /* How it works */
-  .steps { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--border); border-radius: 8px; }
-  @media (max-width: 900px) { .steps { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 560px) { .steps { grid-template-columns: 1fr; } }
-  .step { padding: 22px 20px; }
-  .steps > * + * { border-left: 1px solid var(--border); }
-  .step-pair { display: flex; flex-direction: column; }
-  .step-pair > .step { flex: 1; padding: 18px 20px; }
-  .step-pair > .step + .step { border-top: 1px dashed var(--border-strong); }
-  @media (max-width: 900px) { .steps > :nth-child(3) { border-left: 0; } .steps > :nth-child(n+3) { border-top: 1px solid var(--border); } }
-  @media (max-width: 560px) { .steps > * + * { border-left: 0; border-top: 1px solid var(--border); } }
-  .step-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; color: var(--subtle); }
-  .ico { display: inline-grid; place-items: center; color: var(--subtle); }
-  .step-n { font-family: var(--mono); font-size: 12px; color: var(--faint); }
-  .step h3 { font-size: 16px; margin-bottom: 6px; }
-  .step p { font-size: 13.5px; color: var(--subtle); line-height: 1.55; }
-  .step .big { display: block; font-family: var(--serif); font-size: 21px; font-weight: 600; color: var(--accent); margin: 0 0 4px; }
-  .draft-note { margin-top: 14px; font-size: 13.5px; color: var(--subtle); }
+  /* How it works: Propose -> Admit -> (Survive | Solve) -> Collect */
+  .flow { display: grid; grid-template-columns: 1fr 44px 1fr 44px 1fr 44px 1fr; height: 340px; }
+  .fcard { position: relative; border: 1px solid var(--border); border-radius: 10px; background: var(--card); padding: 20px 20px 18px; display: flex; flex-direction: column; justify-content: center; transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s, border-color .22s; }
+  .fcard:hover { transform: translateY(-3px) scale(1.025); border-color: var(--border-strong); box-shadow: 0 10px 28px -12px rgba(27,27,26,.22); z-index: 1; }
+  .fpair { display: grid; grid-template-rows: 1fr 1fr; gap: 12px; }
+  .fpair .fcard { padding: 14px 18px; }
+  .fhead { display: flex; justify-content: space-between; align-items: center; color: var(--subtle); margin-bottom: 10px; }
+  .fpair .fhead { margin-bottom: 6px; }
+  .fhead .n { font-family: var(--mono); font-size: 12px; color: var(--faint); }
+  .fcard h3 { font-family: var(--serif); font-size: 19px; font-weight: 600; letter-spacing: -0.005em; margin-bottom: 6px; }
+  .fpair .fcard h3 { font-size: 17px; margin-bottom: 4px; }
+  .fcard p { font-size: 13.5px; color: var(--subtle); line-height: 1.55; }
+  .fcard .big { font-family: var(--serif); font-size: 18px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; margin-bottom: 2px; }
+  .fcard .fhead svg.i { transition: color .22s, transform .22s; }
+  .fcard:hover .fhead svg.i { color: var(--text); transform: rotate(-6deg); }
+  .fsplit { list-style: none; display: grid; gap: 8px; margin-top: 10px; }
+  .fsplit li { border-left: 2px solid var(--accent-line); padding-left: 10px; font-size: 13px; color: var(--subtle); line-height: 1.45; }
+  .fsplit b { display: block; color: var(--text); font-weight: 600; font-size: 13.5px; }
+  .flink { color: var(--border-strong); transition: color .22s; }
+  .flow:hover .flink { color: var(--faint); }
+  .flink svg { display: block; width: 44px; height: 340px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  @media (max-width: 900px) {
+    .flow { grid-template-columns: 1fr; height: auto; gap: 10px; }
+    .flink { display: none; }
+    .fpair { grid-template-rows: auto; grid-template-columns: 1fr 1fr; gap: 10px; }
+  }
+  @media (max-width: 560px) { .fpair { grid-template-columns: 1fr; } }
+  .reveal { transition: opacity .5s ease, transform .5s ease, box-shadow .22s, border-color .22s; }
+  .reveal.pre { opacity: 0; transform: translateY(12px); }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal.pre { opacity: 1; transform: none; }
+    *, *::before, *::after { transition: none !important; }
+    .fcard:hover, .btn:hover, .file:hover { transform: none !important; }
+  }
+  .draft-note { margin-top: 18px; font-size: 13.5px; color: var(--subtle); }
   .draft-note svg.i { display: none; }
   .draft-note b { color: var(--text); font-weight: 600; }
 
@@ -278,7 +295,8 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   .files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
   .term + .files { margin-top: 12px; }
   .file { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border); font-family: var(--mono); font-size: 12px; color: var(--text); }
-  .file:hover { border-color: var(--text); }
+  .file { transition: border-color .15s, transform .15s; }
+  .file:hover { border-color: var(--text); transform: translateY(-1px); }
   .file svg.i { width: 14px; height: 14px; color: var(--subtle); }
 
   .rules { margin-top: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; border-top: 1px solid var(--border); padding-top: 20px; }
@@ -329,14 +347,17 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
       <h2>An exam that never runs out</h2>
       <div class="section-desc">Every problem is a formal statement checked by machine. The longer it stands unsolved, the more it is worth; problems that last get one review and enter the benchmark.</div>
     </div></div>
-    <div class="steps">
-      <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span><span class="step-n">01</span></div><h3>Propose</h3><p>State a conjecture in Lean, or a program or construction claim in Python.</p></div>
-      <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></span><span class="step-n">02</span></div><h3>Admit</h3><p>It must compile, be new, and survive automated tactics and search. Admission is automatic.</p></div>
-      <div class="step-pair">
-        <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="step-n">03</span></div><h3>Survive</h3><span class="big">5 · 10 · 20 · 30 · 50</span><p>points at days 5, 10, 20, 30 and 50 (one a day before that) while no one can solve it.</p></div>
-        <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></span><span class="step-n">04</span></div><h3>Solve</h3><p>A machine-checked proof, disproof or counterexample earns the solver the same points.</p></div>
+    <div class="flow">
+      <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span class="n">01</span></div><h3>Propose</h3><p>State a conjecture in Lean, or a program or construction claim in Python.</p></div>
+      <div class="flink" aria-hidden="true"><svg viewBox="0 0 44 340"><path d="M7 170 H37 M32.5 166 L37 170 L32.5 174"/></svg></div>
+      <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg><span class="n">02</span></div><h3>Admit</h3><p>It must compile, be new, and resist automated tactics and search. Admission is automatic.</p></div>
+      <div class="flink" aria-hidden="true"><svg viewBox="0 0 44 340"><path d="M7 170 C21 170 19 82 33 82 H37 M32.5 78 L37 82 L32.5 86"/><path d="M7 170 C21 170 19 258 33 258 H37 M32.5 254 L37 258 L32.5 262"/></svg></div>
+      <div class="fpair">
+        <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="n">03</span></div><h3>Survive</h3><div class="big">5 · 10 · 20 · 30 · 50</div><p>points on those days while it stays unsolved.</p></div>
+        <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><span class="n">04</span></div><h3>Solve</h3><p>A machine-checked proof, disproof or counterexample earns the same points.</p></div>
       </div>
-      <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></span><span class="step-n">05</span></div><h3>Collect</h3><p>After one review at day 5, open problems form the <b>benchmark</b>; solved ones, with their checked solutions, form the <b>dataset</b>.</p></div>
+      <div class="flink" aria-hidden="true"><svg viewBox="0 0 44 340"><path d="M7 82 H9 C23 82 21 170 35 170 H37"/><path d="M7 258 H9 C23 258 21 170 35 170 H37"/><path d="M32.5 166 L37 170 L32.5 174"/></svg></div>
+      <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span class="n">05</span></div><h3>Collect</h3><p>One review after 5 days, then:</p><ul class="fsplit"><li><b>Benchmark</b>problems still open</li><li><b>Dataset</b>solved, with checked solutions</li></ul></div>
     </div>
     <div class="draft-note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span><b>Only have an idea?</b> Submit it as a plain-text draft. Whoever formalizes it is credited alongside you. Each person may add up to 5 problems a week.</span></div>
   </section>
@@ -890,6 +911,19 @@ renderStats();
 renderProblems();
 renderBoards();
 openFromHash();
+
+(() => {
+  // Cards below the fold fade in, one after another, when they scroll into view; visible ones are never hidden.
+  if (!("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const els = [...document.querySelectorAll(".reveal")].filter((el) => el.getBoundingClientRect().top > innerHeight);
+  const show = (el) => el.classList.remove("pre");
+  els.forEach((el) => el.classList.add("pre"));
+  const io = new IntersectionObserver((entries) => entries.forEach((e) => {
+    if (e.isIntersecting) { setTimeout(() => show(e.target), 80 * els.indexOf(e.target)); io.unobserve(e.target); }
+  }), { threshold: 0.2 });
+  els.forEach((el) => io.observe(el));
+  setTimeout(() => els.forEach(show), 4000);
+})();
 </script>
 </body>
 </html>
