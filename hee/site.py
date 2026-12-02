@@ -134,8 +134,21 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   .fcard:hover { transform: translateY(-3px) scale(1.025); border-color: var(--border-strong); box-shadow: 0 10px 28px -12px rgba(27,27,26,.22); z-index: 1; }
   .fpair { display: grid; grid-template-rows: 1fr 1fr; gap: 12px; }
   .fpair .fcard { padding: 14px 18px; }
-  .fhead { display: flex; justify-content: space-between; align-items: center; color: var(--subtle); margin-bottom: 10px; }
-  .fpair .fhead { margin-bottom: 6px; }
+  .fhead { display: flex; justify-content: space-between; align-items: center; color: var(--muted); margin-bottom: 12px; }
+  .fhead svg.i { box-sizing: content-box; width: 16px; height: 16px; padding: 6px; border-radius: 8px; background: var(--chip); }
+  .fpair .fhead { position: absolute; top: 14px; right: 18px; margin: 0; }
+  .fpair .fhead svg.i { display: none; }
+  .fpair h3 { display: flex; align-items: center; gap: 10px; }
+  .fpair h3 svg.i { box-sizing: content-box; width: 14px; height: 14px; padding: 6px; border-radius: 8px; background: var(--chip); color: var(--muted); }
+  .fcollect { padding: 10px; display: grid; grid-template-rows: 1fr 34px 1fr; justify-content: stretch; }
+  .shelf { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: center; transition: border-color .22s; }
+  .shelf h4 { font-family: var(--serif); font-size: 17px; font-weight: 600; color: var(--text); }
+  .shelf p { font-size: 12.5px; }
+  .fcollect:hover .shelf { border-color: var(--border-strong); }
+  .fmid { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 13px; }
+  .fmid .n { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
+  .fmid b { font-family: var(--serif); font-size: 15px; font-weight: 600; }
+  .fmid .after { margin-left: auto; font-size: 12px; color: var(--faint); }
   .fhead .n { font-family: var(--mono); font-size: 12px; color: var(--faint); }
   .fcard h3 { font-family: var(--serif); font-size: 19px; font-weight: 600; letter-spacing: -0.005em; margin-bottom: 6px; }
   .fpair .fcard h3 { font-size: 17px; margin-bottom: 4px; }
@@ -143,9 +156,6 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   .fcard .big { font-family: var(--serif); font-size: 18px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; margin-bottom: 2px; }
   .fcard .fhead svg.i { transition: color .22s, transform .22s; }
   .fcard:hover .fhead svg.i { color: var(--text); transform: rotate(-6deg); }
-  .fsplit { list-style: none; display: grid; gap: 8px; margin-top: 10px; }
-  .fsplit li { border-left: 2px solid var(--accent-line); padding-left: 10px; font-size: 13px; color: var(--subtle); line-height: 1.45; }
-  .fsplit b { display: block; color: var(--text); font-weight: 600; font-size: 13.5px; }
   .flink { color: var(--border-strong); transition: color .22s; }
   .flow:hover .flink { color: var(--faint); }
   .flink svg { display: block; width: 44px; height: 340px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -153,6 +163,7 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
     .flow { grid-template-columns: 1fr; height: auto; gap: 10px; }
     .flink { display: none; }
     .fpair { grid-template-rows: auto; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .fcollect { grid-template-rows: auto auto auto; gap: 8px; }
   }
   @media (max-width: 560px) { .fpair { grid-template-columns: 1fr; } }
   .reveal { transition: opacity .5s ease, transform .5s ease, box-shadow .22s, border-color .22s; }
@@ -353,11 +364,15 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
       <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg><span class="n">02</span></div><h3>Admit</h3><p>It must compile, be new, and resist automated tactics and search. Admission is automatic.</p></div>
       <div class="flink" aria-hidden="true"><svg viewBox="0 0 44 340"><path d="M7 170 C21 170 19 82 33 82 H37 M32.5 78 L37 82 L32.5 86"/><path d="M7 170 C21 170 19 258 33 258 H37 M32.5 254 L37 258 L32.5 262"/></svg></div>
       <div class="fpair">
-        <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="n">03</span></div><h3>Survive</h3><div class="big">5 · 10 · 20 · 30 · 50</div><p>points on those days while it stays unsolved.</p></div>
-        <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><span class="n">04</span></div><h3>Solve</h3><p>A machine-checked proof, disproof or counterexample earns the same points.</p></div>
+        <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="n">03</span></div><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Survive</h3><div class="big">5 · 10 · 20 · 30 · 50</div><p>points on those days while it stays unsolved.</p></div>
+        <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="n">04</span></div><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Solve</h3><p>A machine-checked proof, disproof or counterexample earns the same points.</p></div>
       </div>
-      <div class="flink" aria-hidden="true"><svg viewBox="0 0 44 340"><path d="M7 82 H9 C23 82 21 170 35 170 H37"/><path d="M7 258 H9 C23 258 21 170 35 170 H37"/><path d="M32.5 166 L37 170 L32.5 174"/></svg></div>
-      <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span class="n">05</span></div><h3>Collect</h3><p>One review after 5 days, then:</p><ul class="fsplit"><li><b>Benchmark</b>problems still open</li><li><b>Dataset</b>solved, with checked solutions</li></ul></div>
+      <div class="flink" aria-hidden="true"><svg viewBox="0 0 44 340"><path d="M7 82 H37 M32.5 78 L37 82 L32.5 86"/><path d="M7 258 H37 M32.5 254 L37 258 L32.5 262"/></svg></div>
+      <div class="fcard fcollect reveal">
+        <div class="shelf"><h4>Benchmark</h4><p>problems still open</p></div>
+        <div class="fmid"><span class="n">05</span><b>Collect</b><span class="after">after one review</span></div>
+        <div class="shelf"><h4>Dataset</h4><p>solved, with checked solutions</p></div>
+      </div>
     </div>
     <div class="draft-note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span><b>Only have an idea?</b> Submit it as a plain-text draft. Whoever formalizes it is credited alongside you. Each person may add up to 5 problems a week.</span></div>
   </section>

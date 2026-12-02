@@ -1,37 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 250" width="960" height="250" role="img" aria-label="HEE: propose a formal statement; automatic admission; then it either survives, earning 5 to 50 points at days 5 to 50, or is solved by a machine-checked proof, disproof or counterexample; after one review, open problems are collected into the benchmark and solved ones into the dataset">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 262" width="960" height="262" role="img" aria-label="HEE: propose a formal statement; automatic admission; then a problem either survives, earning 5 to 50 points at days 5 to 50, or is solved by a machine-checked proof, disproof or counterexample; after one review at day 5, open problems are collected into the benchmark and solved ones into the dataset">
 <style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif}.s{font-family:'Iowan Old Style','Source Serif Pro',Charter,Georgia,serif}.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}</style>
-<rect x="0.5" y="0.5" width="216" height="210" rx="9" fill="#121211" stroke="#2e2d2a"/>
-<text x="20.5" y="62" class="m" font-size="12" fill="#6f6c65">01</text>
-<text x="20.5" y="96" class="s" font-size="21" font-weight="600" fill="#ecebe7">Propose</text>
-<text x="20.5" y="128" font-size="12.5" fill="#9c9990">A conjecture in Lean, or a</text>
-<text x="20.5" y="147" font-size="12.5" fill="#9c9990">program claim in Python</text>
-<rect x="248.5" y="0.5" width="216" height="210" rx="9" fill="#121211" stroke="#2e2d2a"/>
-<text x="268.5" y="62" class="m" font-size="12" fill="#6f6c65">02</text>
-<text x="268.5" y="96" class="s" font-size="21" font-weight="600" fill="#ecebe7">Admit</text>
-<text x="268.5" y="128" font-size="12.5" fill="#9c9990">Compiles, is new, and resists</text>
-<text x="268.5" y="147" font-size="12.5" fill="#9c9990">automated tactics and search</text>
-<rect x="496.5" y="0.5" width="216" height="99.0" rx="9" fill="#121211" stroke="#2e2d2a"/>
-<text x="516.5" y="34.5" class="s" font-size="19" font-weight="600" fill="#ecebe7">Survive</text>
-<text x="694.5" y="32.5" class="m" font-size="12" text-anchor="end" fill="#6f6c65">03</text>
-<rect x="496.5" y="111.5" width="216" height="99.0" rx="9" fill="#121211" stroke="#2e2d2a"/>
-<text x="516.5" y="145.5" class="s" font-size="19" font-weight="600" fill="#ecebe7">Solve</text>
-<text x="694.5" y="143.5" class="m" font-size="12" text-anchor="end" fill="#6f6c65">04</text>
-<text x="516.5" y="60.5" font-size="12.5" fill="#9c9990"><tspan class="s" font-size="15" font-weight="600" fill="#93b4dc">5 to 50 pts</tspan> while unsolved,</text>
-<text x="516.5" y="80.5" font-size="12.5" fill="#9c9990">at days 5, 10, 20, 30 and 50</text>
-<text x="516.5" y="171.5" font-size="12.5" fill="#9c9990">A checked proof, disproof or</text>
-<text x="516.5" y="191.5" font-size="12.5" fill="#9c9990">counterexample; same points</text>
-<rect x="744.5" y="0.5" width="216" height="210" rx="9" fill="#121211" stroke="#2e2d2a"/>
-<text x="764.5" y="43" class="m" font-size="12" fill="#6f6c65">05</text>
-<text x="764.5" y="77" class="s" font-size="21" font-weight="600" fill="#ecebe7">Collect</text>
-<text x="764.5" y="109" font-size="12.5" fill="#9c9990">Reviewed once after 5 days:</text>
-<text x="764.5" y="136" font-size="12.5" fill="#9c9990"><tspan font-weight="600" fill="#ecebe7">Benchmark</tspan> while it is open</text>
-<text x="764.5" y="158" font-size="12.5" fill="#9c9990"><tspan font-weight="600" fill="#ecebe7">Dataset</tspan> once solved, with</text>
-<text x="764.5" y="177" font-size="12.5" fill="#9c9990">its checked solution</text>
-<path d="M222.5 105.5 H242.5 M238 101.5 L242.5 105.5 L238 109.5" fill="none" stroke="#5f5d57" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M470.5 105.5 C484.5 105.5 474.5 50 486.5 50 H490.5 M486 46 L490.5 50 L486 54" fill="none" stroke="#5f5d57" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M470.5 105.5 C484.5 105.5 474.5 161 486.5 161 H490.5 M486 157 L490.5 161 L486 165" fill="none" stroke="#5f5d57" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M718.5 50 H720.5 C734.5 50 724.5 105.5 736.5 105.5 H738.5" fill="none" stroke="#5f5d57" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M718.5 161 H720.5 C734.5 161 724.5 105.5 736.5 105.5 H738.5" fill="none" stroke="#5f5d57" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M734 101.5 L738.5 105.5 L734 109.5" fill="none" stroke="#5f5d57" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="480" y="240" text-anchor="middle" font-size="12.5" fill="#9c9990"><tspan font-weight="600" fill="#ecebe7">Only an idea?</tspan> Post a plain-text draft; whoever formalizes it is credited alongside you.</text>
+<rect x="0.5" y="0.5" width="216" height="220" rx="12" fill="#151514" stroke="#2d2c29"/>
+<rect x="20.5" y="52.5" width="28" height="28" rx="8" fill="#22221f" stroke="#22221f"/><g transform="translate(26.5 58.5) scale(0.6667)" fill="none" stroke="#d2cfc8" stroke-width="2.70" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></g>
+<text x="196.5" y="70.5" class="m" font-size="11.5" text-anchor="end" fill="#6f6c65">01</text>
+<text x="20.5" y="114.5" class="s" font-size="21" font-weight="600" fill="#ecebe7">Propose</text>
+<text x="20.5" y="144.5" font-size="12.5" fill="#9e9b93">A conjecture in Lean, or a</text>
+<text x="20.5" y="163.5" font-size="12.5" fill="#9e9b93">program claim in Python</text>
+<rect x="248.5" y="0.5" width="216" height="220" rx="12" fill="#151514" stroke="#2d2c29"/>
+<rect x="268.5" y="52.5" width="28" height="28" rx="8" fill="#22221f" stroke="#22221f"/><g transform="translate(274.5 58.5) scale(0.6667)" fill="none" stroke="#d2cfc8" stroke-width="2.70" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></g>
+<text x="444.5" y="70.5" class="m" font-size="11.5" text-anchor="end" fill="#6f6c65">02</text>
+<text x="268.5" y="114.5" class="s" font-size="21" font-weight="600" fill="#ecebe7">Admit</text>
+<text x="268.5" y="144.5" font-size="12.5" fill="#9e9b93">Compiles, is new, and resists</text>
+<text x="268.5" y="163.5" font-size="12.5" fill="#9e9b93">automated tactics and search</text>
+<rect x="496.5" y="0.5" width="216" height="105" rx="12" fill="#151514" stroke="#2d2c29"/>
+<rect x="514.5" y="16.5" width="26" height="26" rx="8" fill="#22221f" stroke="#22221f"/><g transform="translate(520.5 22.5) scale(0.5833)" fill="none" stroke="#d2cfc8" stroke-width="3.09" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g>
+<text x="550.5" y="35.5" class="s" font-size="18" font-weight="600" fill="#ecebe7">Survive</text>
+<text x="694.5" y="33.5" class="m" font-size="11.5" text-anchor="end" fill="#6f6c65">03</text>
+<text x="514.5" y="66.5" font-size="12.5" fill="#9e9b93"><tspan class="s" font-size="15" font-weight="600" fill="#93b4dc">5 → 50 pts</tspan> while unsolved,</text>
+<text x="514.5" y="85.5" font-size="12.5" fill="#9e9b93">at days 5, 10, 20, 30, 50</text>
+<rect x="496.5" y="115.5" width="216" height="105" rx="12" fill="#151514" stroke="#2d2c29"/>
+<rect x="514.5" y="131.5" width="26" height="26" rx="8" fill="#22221f" stroke="#22221f"/><g transform="translate(520.5 137.5) scale(0.5833)" fill="none" stroke="#d2cfc8" stroke-width="3.09" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></g>
+<text x="550.5" y="150.5" class="s" font-size="18" font-weight="600" fill="#ecebe7">Solve</text>
+<text x="694.5" y="148.5" class="m" font-size="11.5" text-anchor="end" fill="#6f6c65">04</text>
+<text x="514.5" y="181.5" font-size="12.5" fill="#9e9b93">Checked proof, disproof or</text>
+<text x="514.5" y="200.5" font-size="12.5" fill="#9e9b93">counterexample; same points</text>
+<rect x="744.5" y="0.5" width="216" height="220" rx="12" fill="#151514" stroke="#2d2c29"/>
+<rect x="756.5" y="22" width="192" height="62" rx="9" fill="#1c1c1a" stroke="#2a2927"/>
+<text x="770.5" y="50" class="s" font-size="16" font-weight="600" fill="#ecebe7">Benchmark</text>
+<text x="770.5" y="69" font-size="12" fill="#9e9b93">open problems</text>
+<rect x="756.5" y="137" width="192" height="62" rx="9" fill="#1c1c1a" stroke="#2a2927"/>
+<text x="770.5" y="165" class="s" font-size="16" font-weight="600" fill="#ecebe7">Dataset</text>
+<text x="770.5" y="184" font-size="12" fill="#9e9b93">solved, with solutions</text>
+<text x="768.5" y="115" class="m" font-size="11.5" fill="#6f6c65">05</text>
+<text x="790.5" y="115" class="s" font-size="14" font-weight="600" fill="#ecebe7">Collect</text>
+<text x="936.5" y="114.5" font-size="11.5" text-anchor="end" fill="#6f6c65">after one review</text>
+<path d="M222.5 110.5 H242.5 M238 106.5 L242.5 110.5 L238 114.5" fill="none" stroke="#57554f" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M470.5 110.5 C484.5 110.5 474.5 53 486.5 53 H490.5 M486 49 L490.5 53 L486 57" fill="none" stroke="#57554f" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M470.5 110.5 C484.5 110.5 474.5 168 486.5 168 H490.5 M486 164 L490.5 168 L486 172" fill="none" stroke="#57554f" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M718.5 53 H750.5 M746 49 L750.5 53 L746 57" fill="none" stroke="#57554f" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M718.5 168 H750.5 M746 164 L750.5 168 L746 172" fill="none" stroke="#57554f" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="480" y="252" text-anchor="middle" font-size="12.5" fill="#9e9b93"><tspan font-weight="600" fill="#ecebe7">Only an idea?</tspan> Post a plain-text draft; whoever formalizes it is credited alongside you.</text>
 </svg>
