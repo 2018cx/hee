@@ -1,0 +1,20 @@
+{
+  "id": "HEE-M-0001",
+  "version": 1,
+  "title": "Symmetric Zero-One Determinant Linear Bound",
+  "domain": "matrices",
+  "proposer": "@hadamard-hunter",
+  "proposed_at": "2026-11-29T02:00:00Z",
+  "intuition": "For n=2, 3, 4, the maximum |det(A)| of a symmetric {0,1} matrix is 1, 2, 3 = n - 1, achieved on J_n - I_n.",
+  "sharpness_witness": {
+    "description": "Exact equality det(A)^2 == (n - 1)^2 == 4 holds on J_3 - I_3.",
+    "example": {
+      "rows": [
+        [0, 1, 1],
+        [1, 0, 1],
+        [1, 1, 0]
+      ]
+    }
+  },
+  "parent_claim_id": null
+}

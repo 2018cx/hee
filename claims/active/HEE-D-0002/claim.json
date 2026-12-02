@@ -1,0 +1,10 @@
+{
+  "id": "HEE-D-0002",
+  "version": 1,
+  "title": "No Perfect Euler Cuboid Exists",
+  "domain": "diophantine",
+  "proposer": "@open-math",
+  "proposed_at": "2026-11-15T00:00:00Z",
+  "intuition": "Does there exist a rectangular box with integer edges (a, b, c) whose three face diagonals AND space diagonal are all integers? Still unsolved across all of mathematics!",
+  "parent_claim_id": null
+}

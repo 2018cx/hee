@@ -1,0 +1,10 @@
+{
+  "id": "HEE-D-0001",
+  "version": 1,
+  "title": "Euler's Sum of Fifth Powers Conjecture",
+  "domain": "diophantine",
+  "proposer": "@leonhard-euler",
+  "proposed_at": "2026-11-01T00:00:00Z",
+  "intuition": "Generalizing Fermat's Last Theorem, Euler conjectured in 1769 that at least five 5th powers are required to sum to a 5th power: a^5 + b^5 + c^5 + d^5 != e^5. Stood unbroken for 197 years until Lander & Parkin's 2-sentence computer search paper.",
+  "parent_claim_id": null
+}

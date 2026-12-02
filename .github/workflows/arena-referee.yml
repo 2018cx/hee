@@ -1,0 +1,31 @@
+name: HEE Arena Referee & Benchmark CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  referee:
+    name: Zero-Trust Conjecture & Counterexample Referee
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install hee CLI
+        run: pip install -e .
+
+      - name: Referee all active claims & broken counterexamples
+        run: hee check
+
+      - name: Run full end-to-end test suite
+        run: python3 -m unittest discover -s tests -v

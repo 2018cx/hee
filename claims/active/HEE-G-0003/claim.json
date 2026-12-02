@@ -1,0 +1,17 @@
+{
+  "id": "HEE-G-0003",
+  "version": 1,
+  "title": "Domination-Matching Order Bound",
+  "domain": "graphs",
+  "proposer": "@extremal-lab",
+  "proposed_at": "2026-11-28T04:00:00Z",
+  "intuition": "Every maximal matching leaves an independent set of unmatched vertices, tightly constraining total domination plus matching.",
+  "sharpness_witness": {
+    "description": "Exact equality holds on C_4 (domination=2, matching=2, n=4) and stars S_n.",
+    "example": {
+      "n": 4,
+      "edges": [[0, 1], [1, 2], [2, 3], [3, 0]]
+    }
+  },
+  "parent_claim_id": null
+}

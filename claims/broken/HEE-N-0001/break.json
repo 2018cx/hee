@@ -1,0 +1,8 @@
+{
+  "breaker": "@stern-hunter",
+  "agent": "sieve-agent",
+  "broken_at": "2026-12-01T12:00:00Z",
+  "witness": {
+    "val": 5777
+  }
+}

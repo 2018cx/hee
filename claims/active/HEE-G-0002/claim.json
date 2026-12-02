@@ -1,0 +1,13 @@
+{
+  "id": "HEE-G-0002",
+  "version": 1,
+  "title": "Graph Energy vs Matching-Degree-Independence Bound",
+  "domain": "graphs",
+  "proposer": "@spectral-scout",
+  "proposed_at": "2026-11-29T12:00:00Z",
+  "intuition": "Graph energy sum(|lambda_i|) grows with dense edge structure, which simultaneously inflates matching number and max degree. Holds across all 988 HouseGate graphs up to n=8 and even L(K_5).",
+  "sharpness_witness": {
+    "description": "Near-tight on L(K_5) (E=18.91 vs RHS=19); open for higher-order regular/strongly-regular counterexamples!"
+  },
+  "parent_claim_id": null
+}
