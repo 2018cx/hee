@@ -131,21 +131,34 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   /* How it works: Propose -> Admit -> (Survive | Solve) -> Collect */
   .flow { display: grid; grid-template-columns: 1fr 44px 1fr 44px 1fr 44px 1fr; height: 340px; }
   .flow { --f-bg: color-mix(in srgb, var(--text) 4.5%, var(--bg)); --f-line: color-mix(in srgb, var(--text) 19%, var(--bg)); --f-chip: color-mix(in srgb, var(--text) 10%, var(--bg)); --f-arrow: color-mix(in srgb, var(--text) 55%, var(--bg)); }
-  .fcard { position: relative; border: 1px solid var(--f-line); border-radius: 10px; background: var(--f-bg); padding: 20px 20px 18px; display: flex; flex-direction: column; justify-content: center; transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s, border-color .22s; }
+  /* one warm-stone ramp: light at the start, darkest at the result (inverted in dark mode) */
+  .t1 { --c-bg: #f5f4f0; --c-line: #dfdbd3; --c-chip: #e7e4dd; }
+  .t2 { --c-bg: #ebe8e2; --c-line: #d5d1c8; --c-chip: #dbd7cf; }
+  .t3 { --c-bg: #dfdbd3; --c-line: #cac5ba; --c-chip: #cfcabf; }
+  .t5 { --c-bg: #2b2a27; --c-line: #2b2a27; --c-chip: #3b3935; --c-shelf: #3a3834; --c-shelf-line: #4b4944;
+        --text: #f2f1ed; --muted: #d2cfc7; --faint: #9c988f; }
+  @media (prefers-color-scheme: dark) {
+    .t1 { --c-bg: #1b1b19; --c-line: #2e2d2a; --c-chip: #2a2a27; }
+    .t2 { --c-bg: #242421; --c-line: #363531; --c-chip: #33322f; }
+    .t3 { --c-bg: #302f2b; --c-line: #43413c; --c-chip: #403e3a; }
+    .t5 { --c-bg: #e4e1d9; --c-line: #e4e1d9; --c-chip: #d3cfc6; --c-shelf: #f4f3ef; --c-shelf-line: #cdc9bf;
+          --text: #1b1b1a; --muted: #43413d; --faint: #7d7a73; --accent: #1f4f8a; }
+  }
+  .fcard { position: relative; border: 1px solid var(--c-line, var(--f-line)); border-radius: 10px; background: var(--c-bg, var(--f-bg)); color: var(--text); padding: 20px 20px 18px; display: flex; flex-direction: column; justify-content: center; transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s, border-color .22s; }
   .fcard:hover { transform: translateY(-3px) scale(1.025); border-color: var(--f-arrow); box-shadow: 0 10px 28px -12px rgba(27,27,26,.22); z-index: 1; }
   .fpair { display: grid; grid-template-rows: 1fr 1fr; gap: 12px; }
   .fpair .fcard { padding: 14px 18px; }
   .fhead { display: flex; justify-content: space-between; align-items: center; color: var(--muted); margin-bottom: 12px; }
-  .fhead svg.i { box-sizing: content-box; width: 16px; height: 16px; padding: 6px; border-radius: 8px; background: var(--f-chip); color: var(--text); }
+  .fhead svg.i { box-sizing: content-box; width: 16px; height: 16px; padding: 6px; border-radius: 8px; background: var(--c-chip, var(--f-chip)); color: var(--text); }
   .fpair .fhead { position: absolute; top: 14px; right: 18px; margin: 0; }
   .fpair .fhead svg.i { display: none; }
   .fpair h3 { display: flex; align-items: center; gap: 10px; }
-  .fpair h3 svg.i { box-sizing: content-box; width: 14px; height: 14px; padding: 6px; border-radius: 8px; background: var(--f-chip); color: var(--text); }
+  .fpair h3 svg.i { box-sizing: content-box; width: 14px; height: 14px; padding: 6px; border-radius: 8px; background: var(--c-chip, var(--f-chip)); color: var(--text); }
   .fcollect { padding: 10px; display: grid; grid-template-rows: 1fr 34px 1fr; justify-content: stretch; }
-  .shelf { background: var(--bg); border: 1px solid var(--f-line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: center; transition: border-color .22s; }
+  .shelf { background: var(--c-shelf, var(--bg)); border: 1px solid var(--c-shelf-line, var(--f-line)); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: center; transition: border-color .22s; }
   .shelf h4 { font-family: var(--serif); font-size: 17px; font-weight: 600; color: var(--text); }
   .shelf p { font-size: 12.5px; }
-  .fcollect:hover .shelf { border-color: var(--f-arrow); }
+  .fcollect:hover .shelf { border-color: var(--faint); }
   .fmid { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 13px; }
   .fmid .n { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
   .fmid b { font-family: var(--serif); font-size: 15px; font-weight: 600; }
@@ -364,16 +377,16 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
       <div class="section-desc">Every problem is a formal statement checked by machine. The longer it stands unsolved, the more it is worth; problems that last get one review and enter the benchmark.</div>
     </div></div>
     <div class="flow">
-      <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span class="n">01</span></div><h3>Propose</h3><p>State a conjecture in Lean, or a program or construction claim in Python.</p></div>
+      <div class="fcard t1 reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span class="n">01</span></div><h3>Propose</h3><p>State a conjecture in Lean, or a program or construction claim in Python.</p></div>
       <div class="flink" aria-hidden="true"><svg viewBox="0 0 44 340"><circle cx="5" cy="170" r="3"/><path d="M5 170 H34"/><path class="hd" d="M31 164.5 L40 170 L31 175.5 L33.5 170 Z"/></svg></div>
-      <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg><span class="n">02</span></div><h3>Admit</h3><p>It must compile, be new, and resist automated tactics and search. Admission is automatic.</p></div>
+      <div class="fcard t2 reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg><span class="n">02</span></div><h3>Admit</h3><p>It must compile, be new, and resist automated tactics and search. Admission is automatic.</p></div>
       <div class="flink" aria-hidden="true"><svg viewBox="0 0 44 340"><circle cx="5" cy="170" r="3"/><path d="M5 170 C20 170 16 82 30 82 H34"/><path d="M5 170 C20 170 16 258 30 258 H34"/><path class="hd" d="M31 76.5 L40 82 L31 87.5 L33.5 82 Z"/><path class="hd" d="M31 252.5 L40 258 L31 263.5 L33.5 258 Z"/></svg></div>
       <div class="fpair">
-        <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="n">03</span></div><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Survive</h3><div class="big">5 · 10 · 20 · 30 · 50</div><p>points on those days while it stays unsolved.</p></div>
-        <div class="fcard reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="n">04</span></div><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Solve</h3><p>A machine-checked proof, disproof or counterexample earns the same points.</p></div>
+        <div class="fcard t3 reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="n">03</span></div><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Survive</h3><div class="big">5 · 10 · 20 · 30 · 50</div><p>points on those days while it stays unsolved.</p></div>
+        <div class="fcard t3 reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="n">04</span></div><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Solve</h3><p>A machine-checked proof, disproof or counterexample earns the same points.</p></div>
       </div>
       <div class="flink" aria-hidden="true"><svg viewBox="0 0 44 340"><circle cx="5" cy="82" r="3"/><circle cx="5" cy="258" r="3"/><path d="M5 82 H34"/><path d="M5 258 H34"/><path class="hd" d="M31 76.5 L40 82 L31 87.5 L33.5 82 Z"/><path class="hd" d="M31 252.5 L40 258 L31 263.5 L33.5 258 Z"/></svg></div>
-      <div class="fcard fcollect reveal">
+      <div class="fcard fcollect t5 reveal">
         <div class="shelf"><h4>Benchmark</h4><p>problems still open</p></div>
         <div class="fmid"><span class="n">05</span><b>Collect</b><span class="after">after one review</span></div>
         <div class="shelf"><h4>Dataset</h4><p>solved, with checked solutions</p></div>
