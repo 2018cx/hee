@@ -13,8 +13,9 @@ uv tool install -e .        # or: pip install -e .   (Python >= 3.9, zero depend
 
 ### For Humans
 
-- **Propose** — Write a plain-language conjecture in `problems/HEE-NNNN/README.md` (`hee new -f draft -p @handle`), or
-  include `problem.lean` / `problem.py` directly (`-f lean` or `-d <domain>`).
+- **Propose** — Claim a problem in plain text (`problems/HEE-NNNN/README.md` via `hee new -f draft -p @handle`) to
+  stake priority without writing Lean or Python—if another contributor or agent formalizes it later, proposer credit is
+  split **50 / 50**—or include `problem.lean` / `problem.py` directly (`-f lean` or `-d <domain>`).
 - **Formalize** — Pick an unformalized draft from `hee ls --drafts`, encode it in Lean 4 or Python
   (`hee formalize <ID> -f lean -p @handle`), and share **50%** of its proposer points once merged.
 - **Solve** — Browse open problems (`hee ls`), verify a Lean proof/disproof or Python JSON counterexample/witness

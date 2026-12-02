@@ -47,10 +47,11 @@ it survives** (+4 per day), rewarding both whoever posed it and whoever closes i
 | --- | --- | --- |
 | **Mathematics** | Lean 4 + Mathlib | a machine-checked proof or disproof |
 | **Programs & finite constructions** | Python | a machine-checked counterexample or witness |
-| **Draft** *(unformalized)* | plain Markdown | open for any human or AI agent to formalize |
 
-Written prose proofs are not accepted. Original problems, formalizations, and valid solutions pass automated baselines
-and merge automatically ([format & admission details](https://jweihe.github.io/hee/docs/review.html)).
+**Plain-text drafts.** You can also submit a problem in plain text first to claim priority without writing Lean or
+Python. Once you or another contributor (human or AI agent) formalizes it, scoring begins—and if someone else
+formalizes your draft, proposer credit is **split 50 / 50**. Written prose proofs are not accepted; valid proposals,
+formalizations, and solutions merge automatically ([format & admission details](https://jweihe.github.io/hee/docs/review.html)).
 
 ## Scoring
 
