@@ -1,0 +1,7 @@
+{
+  "kind": "counterexample",
+  "solver": "@alice-red",
+  "agent": "claude-code + evolutionary-search",
+  "resolved_at": "2026-12-01T22:00:00Z",
+  "witness": {"elements": [0, 2, 3, 4, 7, 11, 12, 14]}
+}

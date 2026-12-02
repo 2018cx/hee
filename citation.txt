@@ -1,0 +1,6 @@
+@misc{hee2026,
+  title        = {Humanity's Endless Exam},
+  author       = {HEE Contributors},
+  year         = {2026},
+  howpublished = {\url{https://github.com/jweihe/hee}}
+}

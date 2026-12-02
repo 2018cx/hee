@@ -1,4 +1,4 @@
-"""Zero-trust AST verifier, claim loader, HouseGate checker, and local-search hunter."""
+"""Deterministic AST validator, single-file problem loader, and local-search solver."""
 
 from __future__ import annotations
 
@@ -7,23 +7,37 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import random
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 
-from hee.primitives import DomainSpec, get_domain
+from hee.primitives import DOMAINS, DomainSpec, get_domain
 
-ALLOWED_IMPORT_PREFIXES = ("math", "fractions", "itertools", "functools", "collections", "typing", "hee.primitives")
+ALLOWED_IMPORT_PREFIXES = (
+    "__future__", "math", "fractions", "itertools", "functools",
+    "collections", "typing", "hee.primitives",
+)
 BANNED_NAMES = {
     "open", "eval", "exec", "compile", "__import__", "input", "breakpoint",
     "globals", "locals", "vars", "getattr", "setattr", "delattr",
 }
-MAX_AST_NODES = 180
+MAX_AST_NODES = 200
 FLOAT_MARGIN = 1e-9
+
+TYPE_TO_DOMAIN = {
+    "PosInt": "integers",
+    "IntTuple": "diophantine",
+    "Graph": "graphs",
+    "IntMatrix": "matrices",
+    "IntSet": "sequences",
+}
 
 
 @dataclass
-class LoadedClaim:
-    claim_id: str
-    meta: Dict[str, Any]
+class Problem:
+    problem_id: str
+    statement: str
+    proposer: str
+    opened_at: str
+    historical: bool
     path: Path
     source: str
     domain_spec: DomainSpec
@@ -33,29 +47,37 @@ class LoadedClaim:
     check_expr_str: str
 
 
-def _build_margin_extractor(tree: ast.Module, filename: str, env: Dict[str, Any]) -> Tuple[Optional[Callable[[Any], Tuple[float, float, str]]], str]:
-    """If `check(x)` ends with `return LHS <= RHS` (or <, >=, >, ==), extract (LHS, RHS, op) evaluator."""
+def _infer_domain_from_ast(tree: ast.Module) -> Optional[str]:
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "DOMAIN" and isinstance(node.value, ast.Constant):
+                    return str(node.value.value)
+        if isinstance(node, ast.FunctionDef) and node.name == "domain" and node.args.args:
+            ann = node.args.args[0].annotation
+            if isinstance(ann, ast.Name) and ann.id in TYPE_TO_DOMAIN:
+                return TYPE_TO_DOMAIN[ann.id]
+            if isinstance(ann, ast.Constant) and str(ann.value) in TYPE_TO_DOMAIN:
+                return TYPE_TO_DOMAIN[str(ann.value)]
+    return None
+
+
+def _build_margin_extractor(
+    tree: ast.Module, filename: str, env: Dict[str, Any]
+) -> Tuple[Optional[Callable[[Any], Tuple[float, float, str]]], str]:
     for node in tree.body:
         if isinstance(node, ast.FunctionDef) and node.name == "check" and len(node.args.args) == 1:
-            arg_name = node.args.args[0].arg
             if not node.body:
                 break
             last_stmt = node.body[-1]
             if isinstance(last_stmt, ast.Return) and isinstance(last_stmt.value, ast.Compare):
                 cmp_node = last_stmt.value
                 if len(cmp_node.ops) == 1 and len(cmp_node.comparators) == 1:
-                    op = cmp_node.ops[0]
-                    op_map = {
-                        ast.LtE: "<=",
-                        ast.Lt: "<",
-                        ast.GtE: ">=",
-                        ast.Gt: ">",
-                        ast.Eq: "==",
-                    }
-                    op_str = op_map.get(type(op))
-                    if op_str is not None:
+                    op_map = {ast.LtE: "<=", ast.Lt: "<", ast.GtE: ">=", ast.Gt: ">", ast.Eq: "==", ast.NotEq: "!="}
+                    op_str = op_map.get(type(cmp_node.ops[0]))
+                    expr_str = ast.unparse(cmp_node) if hasattr(ast, "unparse") else ""
+                    if op_str in ("<=", "<", ">=", ">"):
                         prefix_stmts = node.body[:-1]
-                        expr_str = ast.unparse(cmp_node) if hasattr(ast, "unparse") else ""
                         ret_tuple = ast.Return(
                             value=ast.Tuple(
                                 elts=[cmp_node.left, cmp_node.comparators[0], ast.Constant(value=op_str)],
@@ -63,7 +85,7 @@ def _build_margin_extractor(tree: ast.Module, filename: str, env: Dict[str, Any]
                             )
                         )
                         fn_def = ast.FunctionDef(
-                            name="_lcb_lhs_rhs",
+                            name="_hee_lhs_rhs",
                             args=node.args,
                             body=list(prefix_stmts) + [ret_tuple],
                             decorator_list=[],
@@ -72,18 +94,23 @@ def _build_margin_extractor(tree: ast.Module, filename: str, env: Dict[str, Any]
                         ast.fix_missing_locations(mod)
                         local_ns: Dict[str, Any] = dict(env)
                         exec(compile(mod, filename, "exec"), local_ns)
-                        return local_ns["_lcb_lhs_rhs"], expr_str
-            expr_str = ast.unparse(last_stmt.value) if (isinstance(last_stmt, ast.Return) and last_stmt.value and hasattr(ast, "unparse")) else ""
+                        return local_ns["_hee_lhs_rhs"], expr_str
+                    return None, expr_str
+            expr_str = (
+                ast.unparse(last_stmt.value)
+                if (isinstance(last_stmt, ast.Return) and last_stmt.value and hasattr(ast, "unparse"))
+                else "check(x)"
+            )
             return None, expr_str
-    return None, ""
+    return None, "check(x)"
 
 
-def verify_claim_ast(source: str, filename: str = "<claim.py>") -> ast.Module:
-    """Enforce deterministic, pure-math Python subset and compact AST budget."""
+def verify_problem_ast(source: str, filename: str = "<problem.py>") -> ast.Module:
+    """Verify deterministic pure-math subset and compact AST size."""
     tree = ast.parse(source, filename=filename)
     node_count = sum(1 for _ in ast.walk(tree))
     if node_count > MAX_AST_NODES:
-        raise ValueError(f"Claim AST has {node_count} nodes, exceeding maximum {MAX_AST_NODES} (keep claims concise!).")
+        raise ValueError(f"Problem AST has {node_count} nodes (max {MAX_AST_NODES}). Keep conjectures concise.")
 
     defined_funcs = set()
     for node in ast.walk(tree):
@@ -104,33 +131,48 @@ def verify_claim_ast(source: str, filename: str = "<claim.py>") -> ast.Module:
 
     for required in ("domain", "check"):
         if required not in defined_funcs:
-            raise ValueError(f"claim.py must define `{required}(x) -> bool`.")
+            raise ValueError(f"{filename} must define `{required}(x) -> bool`.")
 
     return tree
 
 
-def load_claim(claim_dir: Path) -> LoadedClaim:
-    meta_path = claim_dir / "claim.json"
-    code_path = claim_dir / "claim.py"
-    if not meta_path.exists() or not code_path.exists():
-        raise FileNotFoundError(f"Claim directory {claim_dir} must contain both claim.json and claim.py.")
+def load_problem(py_path: Path) -> Problem:
+    if not py_path.exists():
+        raise FileNotFoundError(f"Problem file not found: {py_path}")
+    source = py_path.read_text(encoding="utf-8")
+    tree = verify_problem_ast(source, str(py_path))
 
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    source = code_path.read_text(encoding="utf-8")
-    tree = verify_claim_ast(source, str(code_path))
+    statement = (ast.get_docstring(tree) or "").strip()
+    if not statement:
+        raise ValueError(f"{py_path.name} must begin with a module docstring stating the conjecture.")
 
-    domain_spec = get_domain(meta["domain"])
+    domain_name = _infer_domain_from_ast(tree)
+    if not domain_name or domain_name not in DOMAINS:
+        raise ValueError(
+            f"{py_path.name}: annotate `domain(x: <PrimitiveType>)` with one of {sorted(TYPE_TO_DOMAIN)} or set DOMAIN."
+        )
+    domain_spec = get_domain(domain_name)
+
     env: Dict[str, Any] = {}
-    exec(compile(tree, str(code_path), "exec"), env)
+    exec(compile(tree, str(py_path), "exec"), env)
 
-    margin_fn, expr_str = _build_margin_extractor(tree, str(code_path), env)
-    if not expr_str:
-        expr_str = meta.get("statement_code", "check(x)")
+    proposer = env.get("PROPOSER")
+    opened_at = env.get("OPENED_AT")
+    if not isinstance(proposer, str) or not proposer.startswith("@"):
+        raise ValueError(f"{py_path.name} must set `PROPOSER = '@handle'`.")
+    if not isinstance(opened_at, str) or "T" not in opened_at:
+        raise ValueError(f"{py_path.name} must set ISO UTC `OPENED_AT = 'YYYY-MM-DDTHH:MM:SSZ'`.")
 
-    return LoadedClaim(
-        claim_id=meta["id"],
-        meta=meta,
-        path=claim_dir,
+    historical = bool(env.get("HISTORICAL", False))
+    margin_fn, expr_str = _build_margin_extractor(tree, str(py_path), env)
+
+    return Problem(
+        problem_id=py_path.stem,
+        statement=statement,
+        proposer=proposer,
+        opened_at=opened_at,
+        historical=historical,
+        path=py_path,
         source=source,
         domain_spec=domain_spec,
         domain_fn=env["domain"],
@@ -140,10 +182,9 @@ def load_claim(claim_dir: Path) -> LoadedClaim:
     )
 
 
-def evaluate_witness(claim: LoadedClaim, witness_data: Dict[str, Any]) -> Dict[str, Any]:
-    """Deterministically evaluate one witness against `claim`."""
-    obj = claim.domain_spec.from_json(witness_data)
-    in_domain = bool(claim.domain_fn(obj))
+def evaluate_witness(problem: Problem, witness_data: Dict[str, Any]) -> Dict[str, Any]:
+    obj = problem.domain_spec.from_json(witness_data)
+    in_domain = bool(problem.domain_fn(obj))
     if not in_domain:
         return {
             "in_domain": False,
@@ -153,18 +194,17 @@ def evaluate_witness(claim: LoadedClaim, witness_data: Dict[str, Any]) -> Dict[s
             "detail": "Witness does not satisfy domain(x).",
         }
 
-    holds = bool(claim.check_fn(obj))
+    holds = bool(problem.check_fn(obj))
     lhs_val = None
     rhs_val = None
     op_str = None
     violation_gap = 0.0
 
-    if claim.margin_fn is not None:
-        lhs_raw, rhs_raw, op_str = claim.margin_fn(obj)
+    if problem.margin_fn is not None:
+        lhs_raw, rhs_raw, op_str = problem.margin_fn(obj)
         lhs_val = float(lhs_raw) if isinstance(lhs_raw, (int, float)) else lhs_raw
         rhs_val = float(rhs_raw) if isinstance(rhs_raw, (int, float)) else rhs_raw
         if isinstance(lhs_raw, float) or isinstance(rhs_raw, float):
-            # Guard against tiny floating-point noise masquerading as a false break
             if op_str in ("<=", "<"):
                 violation_gap = float(lhs_raw) - float(rhs_raw)
                 if not holds and violation_gap <= FLOAT_MARGIN:
@@ -191,98 +231,64 @@ def evaluate_witness(claim: LoadedClaim, witness_data: Dict[str, Any]) -> Dict[s
     }
 
 
-def validate_claim_package(claim_dir: Path, claims_root: Optional[Path] = None) -> Dict[str, Any]:
-    """Run full admission referee on a Claim package:
-    1. AST safety & metadata completeness
-    2. Sharpness witness verification (equality / near-equality in domain)
-    3. Parent counterexample regression check (if this is a patched twin v2)
-    4. Multi-family HouseGate suite check
-    """
-    claim = load_claim(claim_dir)
-    meta = claim.meta
-    for field in ("id", "title", "domain", "proposer", "proposed_at"):
-        if field not in meta:
-            raise ValueError(f"Missing required field {field!r} in claim.json.")
-
-    # Check sharpness witness if provided
-    sharp_info = meta.get("sharpness_witness")
-    sharp_verified = False
-    if sharp_info and "example" in sharp_info:
-        res = evaluate_witness(claim, sharp_info["example"])
-        if not res["in_domain"] or not res["holds"]:
-            raise ValueError(f"Sharpness witness failed domain/check: {res}")
-        if res["lhs"] is not None and res["rhs"] is not None:
-            if abs(float(res["lhs"]) - float(res["rhs"])) > 1e-6:
-                raise ValueError(
-                    f"Sharpness witness does not achieve tightness: LHS={res['lhs']} vs RHS={res['rhs']}"
-                )
-        sharp_verified = True
-
-    # If patched twin, verify it defeats parent's counterexample (either excludes or satisfies it)
-    parent_id = meta.get("parent_claim_id")
-    parent_checked = False
-    if parent_id and claims_root is not None:
-        for sub in ("broken", "active"):
-            for cand in (claims_root / sub).glob(f"{parent_id}*"):
-                brk = cand / "break.json"
-                if brk.exists():
-                    brk_data = json.loads(brk.read_text(encoding="utf-8"))
-                    pres = evaluate_witness(claim, brk_data["witness"])
-                    if pres["is_counterexample"]:
-                        raise ValueError(
-                            f"Patched claim {claim.claim_id} STILL fails parent {parent_id}'s counterexample!"
-                        )
-                    parent_checked = True
-
-    # Run multi-family HouseGate
-    samples = claim.domain_spec.house_gate(202612)
-    family_counts: Dict[str, int] = {}
-    tested_in_domain = 0
+def validate_problem(py_path: Path) -> Dict[str, Any]:
+    """Check AST rules and verify that the conjecture passes the multi-family sanity suite."""
+    prob = load_problem(py_path)
+    samples = prob.domain_spec.house_gate(202612)
+    tested = 0
     for fam, obj in samples:
-        if claim.domain_fn(obj):
-            tested_in_domain += 1
-            family_counts[fam] = family_counts.get(fam, 0) + 1
-            res = evaluate_witness(claim, obj.to_json())
+        if prob.domain_fn(obj):
+            tested += 1
+            res = evaluate_witness(prob, obj.to_json())
             if res["is_counterexample"]:
                 raise ValueError(
-                    f"Claim {claim.claim_id} rejected by HouseGate family {fam!r} on small witness: {obj.to_json()}"
+                    f"{prob.problem_id} failed sanity pre-check family {fam!r} on small input: {obj.to_json()}"
                 )
-
-    if tested_in_domain < 10:
-        raise ValueError(f"Domain too restrictive: only {tested_in_domain} HouseGate samples matched domain(x).")
+    if tested < 10:
+        raise ValueError(f"{prob.problem_id}: domain(x) matched only {tested} pre-check inputs (need >= 10).")
 
     return {
-        "claim_id": claim.claim_id,
-        "tested_in_domain": tested_in_domain,
-        "family_coverage": family_counts,
-        "sharpness_verified": sharp_verified,
-        "parent_regression_checked": parent_checked,
+        "problem_id": prob.problem_id,
+        "domain": prob.domain_spec.name,
+        "proposer": prob.proposer,
+        "precheck_passed": tested,
     }
 
 
-def hunt_counterexample(claim: LoadedClaim, steps: int = 2500, seed: int = 42) -> Optional[Dict[str, Any]]:
-    """Built-in baseline Simulated Annealing / Evolutionary counterexample hunter."""
+def verify_solution_file(problem: Problem, solution_path: Path) -> Dict[str, Any]:
+    data = json.loads(solution_path.read_text(encoding="utf-8"))
+    kind = data.get("kind", "counterexample")
+    witness = data.get("witness", data if "witness" not in data and "kind" not in data else None)
+    if kind != "counterexample" or not isinstance(witness, dict):
+        raise ValueError(f"Unsupported or malformed solution payload in {solution_path}.")
+    res = evaluate_witness(problem, witness)
+    if not res["is_counterexample"]:
+        raise ValueError(f"Solution in {solution_path} did NOT falsify {problem.problem_id}.")
+    return res
+
+
+def search_counterexample(problem: Problem, steps: int = 3000, seed: int = 7) -> Optional[Dict[str, Any]]:
     rng = random.Random(seed)
-    gate_pool = [obj for _, obj in claim.domain_spec.house_gate(seed) if claim.domain_fn(obj)]
-    if not gate_pool:
+    pool = [obj for _, obj in problem.domain_spec.house_gate(seed) if problem.domain_fn(obj)]
+    if not pool:
         return None
 
-    cur = rng.choice(gate_pool)
-    cur_res = evaluate_witness(claim, cur.to_json())
+    cur = rng.choice(pool)
+    cur_res = evaluate_witness(problem, cur.to_json())
     if cur_res["is_counterexample"]:
         return {"witness": cur.to_json(), "eval": cur_res, "step": 0}
     cur_score = float(cur_res.get("violation_gap", -1.0))
 
     for step in range(1, steps + 1):
         if step % 250 == 0:
-            cur = rng.choice(gate_pool)
-            cur_res = evaluate_witness(claim, cur.to_json())
+            cur = rng.choice(pool)
+            cur_res = evaluate_witness(problem, cur.to_json())
             cur_score = float(cur_res.get("violation_gap", -1.0))
 
-        cand = claim.domain_spec.mutate(cur, rng)
-        if not claim.domain_fn(cand):
+        cand = problem.domain_spec.mutate(cur, rng)
+        if not problem.domain_fn(cand):
             continue
-        res = evaluate_witness(claim, cand.to_json())
+        res = evaluate_witness(problem, cand.to_json())
         if res["is_counterexample"]:
             return {"witness": cand.to_json(), "eval": res, "step": step}
 
