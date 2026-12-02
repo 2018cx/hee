@@ -10,7 +10,7 @@ import subprocess
 import sys
 from typing import Any, Dict, List, Optional
 
-from hee.arena import export_benchmark_release, load_arena_snapshot
+from hee.arena import export_benchmark_release, load_arena_snapshot, parse_steps
 from hee.config import is_maintainer, load_config
 from hee.formats import (
     ALLOWED_PROBLEM_FILES,
@@ -161,9 +161,9 @@ def cmd_scores(args: argparse.Namespace) -> int:
     snap = load_arena_snapshot(_find_repo_root(), as_of=args.as_of)
     cfg = load_config(_find_repo_root())
     levels = " / ".join(f"{v:g}" for v in cfg["classic_points"].values())
-    steps = cfg["point_steps"]
+    steps = parse_steps(cfg["point_steps"])
     print(f"Points: +{cfg['points_per_period']:g} for every {cfg['period_hours']:g} hours a formalized original problem stays open")
-    print(f"for the first {steps[0]:g} days, then " + ", ".join(f"{n:g} from day {n:g}" for n in steps) + " (the most),")
+    print(f"for the first {steps[0][0]:g} days, then " + ", ".join(f"{p:g} from day {d:g}" for d, p in steps) + " (the most),")
     print("credited to its proposer, its formalizer and the solver who closes it;")
     print(f"solving a formalized classic problem earns the points of its level ({levels}).\n")
     _board("Proposers & formalizers", snap["proposers"], ["open", "closed", "formalized", "benchmark"], args.top)

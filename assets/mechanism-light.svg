@@ -16,7 +16,7 @@
 <text x="512.5" y="32" class="m" font-size="12" fill="#9a968e">03</text>
 <text x="512.5" y="66" class="s" font-size="21" font-weight="600" fill="#1b1b1a">Survive</text>
 <text x="512.5" y="96" class="s" font-size="18" font-weight="600" fill="#1f4f8a">10 · 20 · 50 pts</text>
-<text x="512.5" y="122" font-size="12.5" fill="#686560">at days 10, 20 and 50 if no one</text>
+<text x="512.5" y="122" font-size="12.5" fill="#686560">at days 5, 10 and 30 if no one</text>
 <text x="512.5" y="141" font-size="12.5" fill="#686560">settles it; reviewed after 3 days</text>
 <path d="M723.5 74 L728.5 79.5 L723.5 85" fill="none" stroke="#b9b5ad" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="738.5" y="0.5" width="222" height="158" rx="8" fill="#ffffff" stroke="#e6e4df"/>

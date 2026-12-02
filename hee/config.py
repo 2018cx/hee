@@ -7,12 +7,12 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 DEFAULTS: Dict[str, Any] = {
-    # Scoring: a formalized original problem gains 0.5 for every full 12 hours it stays open (1 point a day)
-    # until the first step; after `n` days for each step `n` it is worth exactly `n` points (no growth in between,
-    # nothing beyond the last step).
-    "points_per_period": 0.5,
+    # Scoring: a formalized original problem gains 1 point for every full 12 hours it stays open until the first
+    # step; from day `d` of each step `[d, p]` it is worth exactly `p` points (no growth in between, nothing beyond
+    # the last step).
+    "points_per_period": 1,
     "period_hours": 12,
-    "point_steps": [10, 20, 50],
+    "point_steps": [[5, 10], [10, 20], [30, 50]],
     # An original problem open this many days becomes a benchmark candidate (one maintainer review).
     # Difficulty tiers: 1 from `benchmark_days`, then one more tier at each point step (tiers 1-4).
     "benchmark_days": 3,

@@ -1,15 +1,15 @@
 """Scoring, benchmark stages, leaderboards, and benchmark export.
 
 * **Draft** (`README.md` only): unscored until someone adds `problem.lean` or `problem.py`.
-* **Original problem** (once formalized): +0.5 for every full 12 hours it stays open (1 point a day) for the
-  first 10 days; after that it is worth 10, then 20 from day 20 and 50 from day 50, its maximum. Time runs from
+* **Original problem** (once formalized): +1 for every full 12 hours it stays open, which makes 10 on day 5;
+  after that it is worth 10, then 20 from day 10 and 50 from day 30, its maximum. Time runs from
   the merge of its formal statement into `main` to the merge of the first valid closing file. The proposer, the
   formalizer (if a different person) and the solver are each credited with those points.
 * **Stages.** An original problem open for `benchmark_days` (3 days) becomes a *candidate*. After one maintainer
   review (`accept` in `maintainers/decisions.json`) it is in the *benchmark* while open and in the *dataset* once
   solved.
-* **Difficulty tiers.** How long a problem survived: tier 1 from 3 days, tier 2 from 10, tier 3 from 20, tier 4
-  from 50 days (for an open problem, the tier it has reached so far).
+* **Difficulty tiers.** How long a problem survived: tier 1 from 3 days, tier 2 from 5, tier 3 from 10, tier 4
+  from 30 days (for an open problem, the tier it has reached so far).
 * **Classic problem** (known open problem): no time points and no stage; solving a formalized classic problem
   earns the points of its difficulty level (`20` or `50`).
 * Voided problems and self-closed problems (closed by their own proposer or formalizer) earn nothing.
@@ -46,24 +46,35 @@ def periods(hours: float, period_hours: float = 12.0) -> int:
     return max(0, int(hours // period_hours))
 
 
-def score_hours(
-    hours: float, per_period: float = 0.5, period_hours: float = 12.0, steps: Tuple[float, ...] = (10, 20, 50)
-) -> float:
-    """+0.5 per full 12 hours up to the first step (10 days); then exactly `n` points from day `n` of each step."""
+Steps = Tuple[Tuple[float, float], ...]
+DEFAULT_STEPS: Steps = ((5.0, 10.0), (10.0, 20.0), (30.0, 50.0))
+
+
+def parse_steps(raw: Any) -> Steps:
+    """`[[day, points], ...]` sorted by day (a bare number `n` means `[n, n]`)."""
+    out = []
+    for s in raw or []:
+        day, pts = (s, s) if isinstance(s, (int, float)) else s
+        out.append((float(day), float(pts)))
+    return tuple(sorted(out))
+
+
+def score_hours(hours: float, per_period: float = 1.0, period_hours: float = 12.0, steps: Steps = DEFAULT_STEPS) -> float:
+    """+1 per full 12 hours up to the first step; then exactly `p` points from day `d` of each step `(d, p)`."""
     days = hours / 24.0
-    reached = [float(n) for n in steps if days >= n]
+    reached = [pts for day, pts in steps if days >= day]
     if reached:
         return max(reached)
     linear = periods(hours, period_hours) * per_period
-    return min(linear, float(min(steps))) if steps else linear
+    return min(linear, steps[0][1]) if steps else linear
 
 
-def difficulty_tier(hours: float, benchmark_days: float = 3.0, steps: Tuple[float, ...] = (10, 20, 50)) -> int:
+def difficulty_tier(hours: float, benchmark_days: float = 3.0, steps: Steps = DEFAULT_STEPS) -> int:
     """0 below `benchmark_days`; tier 1 from there, plus one tier for each point step reached."""
     days = hours / 24.0
     if days < benchmark_days:
         return 0
-    return 1 + sum(1 for n in steps if days >= n)
+    return 1 + sum(1 for day, _ in steps if days >= day)
 
 
 def is_ai(agent: str) -> bool:
@@ -117,7 +128,7 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
 
     per = float(cfg["points_per_period"])
     ph = float(cfg["period_hours"])
-    steps = tuple(float(n) for n in cfg["point_steps"])
+    steps = parse_steps(cfg["point_steps"])
     bench_hours = float(cfg["benchmark_days"]) * 24.0
 
     def added(path: Path) -> datetime:
