@@ -7,8 +7,8 @@ description: Formalize an unformalized draft in Humanity's Endless Exam (HEE) by
 
 Unformalized drafts (`hee ls --drafts`) have only `problems/<name>/README.md` and earn 0 points until someone
 adds `problem.lean` (mathematics) or `problem.py` (programs and finite constructions). Once formalized, an
-original problem gains +1 point for every 12 hours it stays open, and the draft author and the formalizer are both
-credited with those points. Formalizing someone else's draft does not count against your weekly limit.
+original problem earns a point a day for 10 days, then 20 from day 20 and 50 from day 50, and the draft author
+and the formalizer are both credited with those points. Formalizing someone else's draft does not count against your weekly limit.
 
 A Python problem whose claim might be true can also receive a **Lean restatement**: add `problem.lean` stating the
 same claim, so the problem can be closed by `proof.lean`. A maintainer checks that the restatement is faithful.

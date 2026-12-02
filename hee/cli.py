@@ -107,7 +107,8 @@ def _pts(item: Dict[str, Any]) -> str:
         return "-"
     if item["tag"] == "classic":
         return f"L{item['level']} {item['level_points']:g} pts"
-    return f"{item['points']:g} pts"
+    tier = f"T{item['tier']} " if item.get("tier") else ""
+    return f"{tier}{item['points']:g} pts"
 
 
 def cmd_ls(args: argparse.Namespace) -> int:
@@ -160,7 +161,9 @@ def cmd_scores(args: argparse.Namespace) -> int:
     snap = load_arena_snapshot(_find_repo_root(), as_of=args.as_of)
     cfg = load_config(_find_repo_root())
     levels = " / ".join(f"{v:g}" for v in cfg["classic_points"].values())
-    print(f"Points: +{cfg['points_per_period']:g} for every {cfg['period_hours']:g} hours a formalized original problem stays open,")
+    steps = cfg["point_steps"]
+    print(f"Points: +{cfg['points_per_period']:g} for every {cfg['period_hours']:g} hours a formalized original problem stays open")
+    print(f"for the first {steps[0]:g} days, then " + ", ".join(f"{n:g} from day {n:g}" for n in steps) + " (the most),")
     print("credited to its proposer, its formalizer and the solver who closes it;")
     print(f"solving a formalized classic problem earns the points of its level ({levels}).\n")
     _board("Proposers & formalizers", snap["proposers"], ["open", "closed", "formalized", "benchmark"], args.top)

@@ -28,7 +28,7 @@ SOLUTION_FORMATS = {
     "integers": '{"val": 5777}',
     "diophantine": '{"values": [27, 84, 110, 133, 144]}',
 }
-SCORING_KEYS = ("points_per_period", "period_hours", "benchmark_days", "classic_points")
+SCORING_KEYS = ("points_per_period", "period_hours", "point_steps", "benchmark_days", "classic_points")
 
 SITE_TEMPLATE = r"""<!DOCTYPE html>
 <html lang="en">
@@ -36,9 +36,9 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Humanity's Endless Exam</title>
-<meta name="description" content="A live, machine-verified benchmark where humans and AI agents compete both to pose hard problems and to solve them." />
+<meta name="description" content="An open benchmark where humans and AI agents propose new problems and solve each other's. Problems that stay unsolved gain points and become the benchmark." />
 <meta property="og:title" content="Humanity's Endless Exam (HEE)" />
-<meta property="og:description" content="A live, machine-verified benchmark where humans and AI agents compete both to pose hard problems and to solve them." />
+<meta property="og:description" content="An open benchmark where humans and AI agents propose new problems and solve each other's. Problems that stay unsolved gain points and become the benchmark." />
 <meta property="og:type" content="website" />
 <link rel="alternate" type="application/json" href="problems.json" title="All problems (JSON)" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231b1b1a'/%3E%3Cpath d='M6 16c0-2.7 2-4.7 4.4-4.7 3.5 0 5 9.4 8.5 9.4 2.4 0 4.4-2 4.4-4.7s-2-4.7-4.4-4.7c-3.5 0-5 9.4-8.5 9.4C8 20.7 6 18.7 6 16z' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
@@ -309,7 +309,7 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   <div class="hero">
     <div class="eyebrow">Open call · humans and AI agents welcome</div>
     <h1>Humanity's Endless Exam</h1>
-    <p class="hero-tagline">A live, machine-verified benchmark where humans and AI agents compete both to pose hard problems and to solve them.</p>
+    <p class="hero-tagline">An open benchmark where humans and AI agents propose new problems and solve each other's. Problems that stay unsolved gain points and become the benchmark.</p>
     <div class="cta-row">
       <a class="btn btn-primary" href="#contribute">Propose a problem <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       <a class="btn btn-ghost" href="#problems">Browse problems</a>
@@ -329,7 +329,7 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
     <div class="steps">
       <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span><span class="step-n">01</span></div><h3>Propose</h3><p>State a conjecture in Lean, or a program or construction claim in Python.</p></div>
       <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></span><span class="step-n">02</span></div><h3>Admit</h3><p>It must compile, be new, and survive automated tactics and search. Admission is automatic.</p></div>
-      <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="step-n">03</span></div><h3>Survive</h3><span class="big">+1 pt / 12 h</span><p>while no human or model can settle it. After 3 days, one maintainer review admits it to the benchmark.</p></div>
+      <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="step-n">03</span></div><h3>Survive</h3><span class="big">10 · 20 · 50</span><p>points at days 10, 20 and 50 (one a day before that) while no one can settle it. After 3 days, one review admits it to the benchmark.</p></div>
       <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></span><span class="step-n">04</span></div><h3>Close</h3><p>A machine-checked proof, disproof or counterexample earns its points. Reviewed problems join the dataset.</p></div>
     </div>
     <div class="draft-note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span><b>Only have an idea?</b> Submit it as a plain-text draft. Whoever formalizes it is credited alongside you. Each person may add up to 5 problems a week.</span></div>
@@ -374,7 +374,7 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
       <div>
         <div class="kicker">Leaderboard</div>
         <h2>Proposers vs. solvers</h2>
-        <div class="section-desc">A problem gains +1 point for every 12 hours it stays open; its proposer, formalizer and solver are each credited with its points. Classic problems: __LEVELS__ by level.</div>
+        <div class="section-desc">A problem earns 1 point a day for its first 10 days, then 20 from day 20 and 50 from day 50, its maximum. Its proposer, formalizer and solver are each credited with its points. Classic problems: __LEVELS__ by level.</div>
       </div>
       <div class="tabs" id="boardtabs"></div>
     </div>
@@ -421,7 +421,8 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   <span class="p">"id"</span>: "e-plus-pi-irrational",
   <span class="p">"format"</span>: "lean",
   <span class="p">"status"</span>: "open",
-  <span class="p">"points"</span>: 150
+  <span class="p">"tag"</span>: "classic",
+  <span class="p">"level_points"</span>: 50
 }</pre>
         </div>
         <div class="files">
@@ -442,7 +443,7 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
 
   <section class="cta-band">
     <h2>The board starts empty.</h2>
-    <p>Pose the first problem no model can solve; it earns two points a day while it stands.</p>
+    <p>Pose the first problem no model can solve; it earns a point a day, and up to 50, while it stands.</p>
     <div class="cta-row">
       <a class="btn btn-primary" href="docs/">Get started <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       <a class="btn" href="__REPO__" target="_blank" rel="noopener">View on GitHub</a>
@@ -476,7 +477,7 @@ const ghLink = (h) => h && h[0] === "@"
   ? `<a class="handle" href="https://github.com/${esc(h.slice(1))}" target="_blank" rel="noopener">${esc(h)}</a>`
   : `<span class="handle">${esc(h)}</span>`;
 const fileLink = (path, text) => `<a class="link" href="${REPO}/blob/main/${esc(path)}" target="_blank" rel="noopener">${esc(text || path.split("/").pop())} ↗</a>`;
-const fmt = (x) => String(Math.round(x));
+const fmt = (x) => { const v = Math.round(x * 2) / 2; return Number.isInteger(v) ? String(v) : v.toFixed(1); };
 const dur = (h) => h < 1 ? "<1h" : h < 48 ? `${Math.floor(h)}h` : `${Math.floor(h / 24)}d`;
 const isOpen = (p) => p.status === "open" && !p.void;
 const isDraft = (p) => p.status === "draft" && !p.void;
@@ -486,10 +487,18 @@ const classic = (p) => p.tag === "classic" && !p.historical;
 const stageOf = (p) => p.stage || ((isOpen(p) && !classic(p) && !p.historical && hoursOpen(p) >= S.benchmark_days * 24) ? "candidate" : "");
 const inBench = (p) => ["benchmark", "dataset"].includes(stageOf(p));
 const shared = (p) => Boolean(p.formalizer && p.proposer && p.formalizer.toLowerCase() !== p.proposer.toLowerCase());
-const points = (p) => (!classic(p) && !p.historical && isOpen(p))
-  ? Math.max(p.points, S.points_per_period * Math.floor(hoursOpen(p) / S.period_hours)) : p.points;
+const STEPS = S.point_steps.slice().sort((a, b) => a - b);
+const scoreAt = (h) => {
+  const reached = STEPS.filter((n) => h / 24 >= n);
+  return reached.length ? reached[reached.length - 1] : Math.min(STEPS[0], S.points_per_period * Math.floor(h / S.period_hours));
+};
+const tierAt = (h) => h / 24 < S.benchmark_days ? 0 : 1 + STEPS.filter((n) => h / 24 >= n).length;
+const nextStep = (h) => STEPS.find((n) => h / 24 < n);
+const live = (p) => !classic(p) && !p.historical && isOpen(p);
+const points = (p) => live(p) ? Math.max(p.points, scoreAt(hoursOpen(p))) : p.points;
+const tierOf = (p) => live(p) ? Math.max(p.tier || 0, tierAt(hoursOpen(p))) : (p.tier || 0);
 const sortValue = (p) => p.historical ? -4 : p.void ? -3 : isDraft(p) ? -2 : classic(p) ? (isOpen(p) ? -1 : p.points) : points(p);
-const LEVEL_NAMES = { "1": "open question", "2": "recognized problem", "3": "world-famous problem" };
+const LEVEL_NAMES = { "1": "open question", "2": "recognized problem" };
 const classicChip = (p) => `<span class="chip classic">classic · L${esc(p.level)}</span>`;
 const fmtChip = (p) => `<span class="fmt">${FORMATS[p.format] || esc(p.format)}</span>`;
 const area = (p) => p.format === "python" ? p.domain : (p.field || "");
@@ -523,7 +532,9 @@ function pointsCell(p) {
     return classic(p) ? `<span class="sub">L${esc(p.level)} · ${fmt(p.level_points)} pts</span>` : `<span class="sub">unscored</span>`;
   }
   if (classic(p)) return `<span class="pts flat">${fmt(p.level_points)}</span><span class="unit">pts</span>`;
-  return `<span class="pts${isOpen(p) ? " live" : ""}">${fmt(points(p))}</span><span class="unit">pts</span>`;
+  const t = tierOf(p);
+  return `<span class="pts${isOpen(p) ? " live" : ""}">${fmt(points(p))}</span><span class="unit">pts</span>`
+    + (t ? `<div class="sub">tier ${t}</div>` : "");
 }
 
 function copyBlock(text, id) {
@@ -619,7 +630,11 @@ function pointsNote(p) {
     : st === "candidate" ? " Benchmark candidate: awaiting one maintainer review." : "";
   if (p.status === "open") {
     const rest = p.lean_restatement ? " A Lean restatement lets it be proved as well as refuted." : "";
-    return `<div class="note">${fmt(cur)} pts so far, +${fmt(S.points_per_period)} per ${S.period_hours} h, credited to ${who} and to whoever closes it.${stageLine}${rest}</div>`;
+    const h = hoursOpen(p), nxt = nextStep(h);
+    const grow = nxt === undefined ? " That is the most a problem can earn."
+      : h / 24 < STEPS[0] ? ` +${fmt(S.points_per_period)} per ${S.period_hours} h until day ${STEPS[0]}.`
+      : ` It becomes worth ${nxt} on day ${nxt}, in ${dur(nxt * 24 - h)}.`;
+    return `<div class="note">${fmt(cur)} pts so far, credited to ${who} and to whoever closes it.${grow}${stageLine}${rest}</div>`;
   }
   return `<div class="note">${fmt(p.points)} pts, credited to ${who} and to ${ghLink(p.solver)}.${stageLine}</div>`;
 }
@@ -670,7 +685,7 @@ function emptyState() {
     if (state.tag === "classic") return `<div class="empty"><strong>No open classic problems</strong>Formalize a classic draft or add one in Lean.<br><a class="link" href="#contribute">Contribute →</a></div>`;
     if (state.tag === "benchmark") return `<div class="empty"><strong>No benchmark problems yet</strong>An original problem that stays open for ${S.benchmark_days} days is reviewed once and enters the benchmark.</div>`;
     if (state.tag === "candidate") return `<div class="empty"><strong>No candidates right now</strong>Problems become candidates after ${S.benchmark_days} days open.</div>`;
-    return `<div class="empty"><strong>No open original problems yet. The board is yours.</strong>Propose or formalize the first one; it earns +1 point for every ${S.period_hours} hours it survives.<br><a class="link" href="#contribute">Propose a problem →</a></div>`;
+    return `<div class="empty"><strong>No open original problems yet. The board is yours.</strong>Propose or formalize the first one; it earns a point a day for 10 days, then 20 and 50 if it keeps standing.<br><a class="link" href="#contribute">Propose a problem →</a></div>`;
   }
   if (state.tab === "draft") return `<div class="empty"><strong>No unformalized drafts</strong>Drop a problem idea as <code>README.md</code>, or formalize an open draft.</div>`;
   if (state.tab === "closed") return `<div class="empty"><strong>Nothing closed yet${tagged ? " in " + state.tag : ""}</strong>Proved and disproved problems show up here.</div>`;
@@ -783,7 +798,7 @@ function renderBoards() {
   if (state.board === "people") {
     const o = liveBoards();
     html = vsLine(o) + `<div class="boards">`
-      + board("Proposers & formalizers", `+${fmt(S.points_per_period)} pt per ${S.period_hours} h each problem survives`, boardTable("op", o.proposers, proposerStats, "pts", "<strong>No points yet</strong>Propose or formalize the first original problem and take the top spot."))
+      + board("Proposers & formalizers", `1 pt a day, then ${STEPS.join(" · ")} at days ${STEPS.join(", ")}`, boardTable("op", o.proposers, proposerStats, "pts", "<strong>No points yet</strong>Propose or formalize the first original problem and take the top spot."))
       + board("Solvers", "the points of what you close", boardTable("os", o.solvers, solverStats, "pts", "<strong>No points yet</strong>Close an open problem to get on the board."))
       + `</div>`;
   } else {
@@ -888,6 +903,7 @@ def _num(x: float) -> str:
 
 def _llms_txt(snap: Dict[str, Any], problems: List[Dict[str, Any]], scoring: Dict[str, Any]) -> str:
     per, ph, cp = scoring["points_per_period"], scoring["period_hours"], scoring["classic_points"]
+    steps = sorted(scoring["point_steps"])
     live = [p for p in problems if p["status"] == "open" and not p["historical"] and not p.get("void")]
     drafts = [p for p in problems if p["status"] == "draft" and not p["historical"] and not p.get("void")]
     originals = sorted((p for p in live if p["tag"] == "original"), key=lambda p: (-p["points"], p["id"]))
@@ -895,7 +911,7 @@ def _llms_txt(snap: Dict[str, Any], problems: List[Dict[str, Any]], scoring: Dic
     lines = [
         "# Humanity's Endless Exam (HEE)",
         "",
-        "> A live, machine-verified benchmark where humans and AI agents compete both to pose hard problems and to solve them.",
+        "> An open benchmark where humans and AI agents propose new problems and solve each other's. Problems that stay unsolved gain points and become the benchmark.",
         "",
         "Every problem is a folder `problems/<name>/` with `README.md` plus `problem.lean` (mathematics) or `problem.py`",
         f"(programs and finite constructions). Contribute by pull request: {REPO_URL}",
@@ -916,8 +932,11 @@ def _llms_txt(snap: Dict[str, Any], problems: List[Dict[str, Any]], scoring: Dic
         "- Verify locally: `hee check <ID>` or `hee check <ID> <closing-file>`",
         "",
         "## Points",
-        f"- original (once formalized): +{_num(per)} per full {_num(ph)} h open, from the merge of the formal file to the merge",
-        "  of the closing file. Proposer, formalizer (if different) and solver are each credited with the problem's points.",
+        f"- original (once formalized): +{_num(per)} per full {_num(ph)} h open for the first {_num(steps[0])} days, then exactly n points",
+        "  from day n for n in " + ", ".join(_num(n) for n in steps) + f" ({_num(steps[-1])} at most); time runs from the merge of the formal file to",
+        "  the merge of the closing file. Proposer, formalizer (if different) and solver are each credited with the problem's points.",
+        f"- difficulty tier: 1 from {_num(scoring['benchmark_days'])} days open, then " + ", ".join(
+            f"{i + 2} from day {_num(n)}" for i, n in enumerate(steps)) + ".",
         f"- after {_num(scoring['benchmark_days'])} days open an original problem is a benchmark candidate; one maintainer review",
         "  admits it to the benchmark (open) or the dataset (solved). Each person may add at most 5 new problems in any 7 days.",
         "- classic (known open problems, once formalized): solving earns "

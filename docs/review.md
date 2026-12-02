@@ -6,7 +6,7 @@ enough to be a benchmark candidate, and rules on challenges.
 ```mermaid
 flowchart LR
   P["Problem PR"] --> A["Automatic checks"]
-  A --> O["Open: +1 point per 12 h"]
+  A --> O["Open: 1 point a day, then 10 · 20 · 50"]
   O -->|"3 days open"| C["Candidate"]
   C -->|"one maintainer review"| B["Benchmark"]
   O -->|"machine-checked solution"| S["Solved"]

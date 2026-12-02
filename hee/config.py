@@ -7,16 +7,20 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 DEFAULTS: Dict[str, Any] = {
-    # Scoring: +1 for every full 12 hours a formalized original problem stays open (2 points a day).
-    "points_per_period": 1,
+    # Scoring: a formalized original problem gains 0.5 for every full 12 hours it stays open (1 point a day)
+    # until the first step; after `n` days for each step `n` it is worth exactly `n` points (no growth in between,
+    # nothing beyond the last step).
+    "points_per_period": 0.5,
     "period_hours": 12,
+    "point_steps": [10, 20, 50],
     # An original problem open this many days becomes a benchmark candidate (one maintainer review).
+    # Difficulty tiers: 1 from `benchmark_days`, then one more tier at each point step (tiers 1-4).
     "benchmark_days": 3,
     # New problem folders a person may add in any 7-day window (drafts included).
     "weekly_new_problems": 5,
     # Classic problems (known open problems): solving a formalized one earns the points of its level.
-    "classic_points": {"1": 20, "2": 50, "3": 150},
-    "method_required_from": 100,  # points at which a closing JSON must explain its method
+    "classic_points": {"1": 20, "2": 50},
+    "method_required_from": 20,  # points at which a closing JSON must explain its method
     # People.
     "maintainers": [],
     # Automation.

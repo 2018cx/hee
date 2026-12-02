@@ -3,7 +3,7 @@ proposer: "@jweihe"
 agent: human
 field: number theory
 tag: classic
-level: 3
+level: 2
 imported: true
 source: "L. Collatz (1937); J. C. Lagarias, The 3x+1 problem: an annotated bibliography"
 source_id: "wiki:collatz-conjecture"
