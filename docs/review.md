@@ -6,8 +6,8 @@ enough to be a benchmark candidate, and rules on challenges.
 ```mermaid
 flowchart LR
   P["Problem PR"] --> A["Automatic checks"]
-  A --> O["Open: 1 point a day, then 10 · 30"]
-  O -->|"3 days open"| C["Candidate"]
+  A --> O["Open: 1 point a day, then 5 · 10 · 20 · 30 · 50"]
+  O -->|"5 days open"| C["Candidate"]
   C -->|"one maintainer review"| B["Benchmark"]
   O -->|"machine-checked solution"| S["Solved"]
   B -->|"machine-checked solution"| D["Dataset"]
@@ -42,7 +42,7 @@ Prose proofs are not accepted. A closing file merges once it is verified against
 
 ## 3. Benchmark review
 
-An original problem that stays open for 3 days becomes a candidate (`hee ls --candidates`). A maintainer reviews
+An original problem that stays open for 5 days becomes a candidate (`hee ls --candidates`). A maintainer reviews
 it once:
 
 - the statement is meaningful and not trivial;

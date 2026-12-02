@@ -27,23 +27,24 @@ DOC_TEMPLATE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>__TITLE__ · HEE Docs</title>
 <meta name="description" content="Documentation for Humanity's Endless Exam (HEE): __TITLE__." />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f172a'/%3E%3Ctext x='16' y='21' font-family='monospace' font-size='12' font-weight='700' fill='white' text-anchor='middle'%3EHEE%3C/text%3E%3C/svg%3E" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231b1b1a'/%3E%3Cpath d='M6 16c0-2.7 2-4.7 4.4-4.7 3.5 0 5 9.4 8.5 9.4 2.4 0 4.4-2 4.4-4.7s-2-4.7-4.4-4.7c-3.5 0-5 9.4-8.5 9.4C8 20.7 6 18.7 6 16z' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
 <style>
   :root {
-    --bg: #ffffff; --surface: #f7f7f8; --chip: #f1f1f3;
-    --border: #ececef; --border-strong: #d9d9de;
-    --text: #18181b; --muted: #52525b; --subtle: #71717a; --faint: #a1a1aa;
-    --accent: #4f46e5; --accent-soft: #eef0ff;
-    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --bg: #ffffff; --surface: #f7f7f5; --chip: #f1f0ed;
+    --border: #e6e4df; --border-strong: #d3d0c9;
+    --text: #1b1b1a; --muted: #43413d; --subtle: #686560; --faint: #9a968e;
+    --accent: #1f4f8a; --accent-soft: #edf2f9;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --serif: "Iowan Old Style", "Source Serif Pro", "Source Serif 4", Charter, Georgia, serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0c0c0e; --surface: #141417; --chip: #1c1c20;
-      --border: #212126; --border-strong: #2e2e34;
-      --text: #ececee; --muted: #a1a1aa; --subtle: #8a8a93; --faint: #5f5f68;
-      --accent: #8b93ff; --accent-soft: #191c3b;
+      --bg: #121211; --surface: #1a1a18; --chip: #232320;
+      --border: #2b2a27; --border-strong: #3b3a36;
+      --text: #ecebe7; --muted: #c6c3bc; --subtle: #9c9990; --faint: #6f6c65;
+      --accent: #93b4dc; --accent-soft: #19212c;
       color-scheme: dark;
     }
   }
@@ -55,10 +56,9 @@ DOC_TEMPLATE = """<!DOCTYPE html>
 
   .nav { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
   .nav-inner { max-width: 1080px; margin: 0 auto; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-  .brand { font-weight: 600; font-size: 14px; white-space: nowrap; letter-spacing: -0.01em; }
-  .brand { display: flex; align-items: center; gap: 10px; }
-  .logo { width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(120deg, #4f46e5 0%, #7c3aed 52%, #0ea5e9 100%); display: grid; place-items: center; }
-  .logo svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 2.1; stroke-linecap: round; }
+  .brand { display: flex; align-items: center; gap: 10px; font-family: var(--serif); font-weight: 600; font-size: 16px; white-space: nowrap; }
+  .logo { width: 24px; height: 24px; border-radius: 5px; background: var(--text); display: grid; place-items: center; }
+  .logo svg { width: 17px; height: 17px; fill: none; stroke: var(--bg); stroke-width: 2.2; stroke-linecap: round; }
   .nav-links { display: flex; align-items: center; gap: 22px; font-size: 13.5px; color: var(--subtle); }
   .nav-links a:hover { color: var(--text); }
   .nav-links a.active { color: var(--text); font-weight: 600; }
@@ -85,8 +85,8 @@ DOC_TEMPLATE = """<!DOCTYPE html>
   .doc { max-width: 760px; min-width: 0; }
   .doc-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12.5px; color: var(--faint); margin-bottom: 10px; }
   .doc-meta a:hover { color: var(--accent); }
-  .doc h1 { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 16px; }
-  .doc h2 { font-size: 18.5px; font-weight: 620; letter-spacing: -0.015em; margin: 36px 0 12px; padding-top: 20px; border-top: 1px solid var(--border); scroll-margin-top: 72px; }
+  .doc h1 { font-family: var(--serif); font-size: 30px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; margin-bottom: 16px; }
+  .doc h2 { font-family: var(--serif); font-size: 20px; font-weight: 600; letter-spacing: -0.005em; margin: 36px 0 12px; padding-top: 20px; border-top: 1px solid var(--border); scroll-margin-top: 72px; }
   .doc h1 + p + h2, .doc h2:first-of-type { border-top: 0; padding-top: 6px; }
   .doc h3 { font-size: 15px; font-weight: 600; margin: 24px 0 8px; scroll-margin-top: 72px; }
   .doc p { color: var(--muted); margin: 0 0 14px; }
@@ -379,7 +379,7 @@ def build_docs_site(repo_root: Path, out_dir: Path, repo_url: str) -> None:
             sub_toc = ""
             if s_src == src and toc:
                 sub_toc = '<ul class="toc">' + "".join(
-                    f'<li><a href="#{hid}">{html.escape(htxt)}</a></li>' for hid, htxt in toc
+                    f'<li><a href="#{hid}">{htxt}</a></li>' for hid, htxt in toc
                 ) + "</ul>"
             side_items.append(f'<li><a href="{href}"{cls}>{html.escape(s_label)}</a>{sub_toc}</li>')
 

@@ -71,7 +71,7 @@ State the problem clearly and self-containedly.
 Define any non-standard notation and note motivation or small cases if helpful.
 ```
 
-For known open problems from the literature (`tag: classic`), also include `level` (`1`, `2` or `3`), `source`, and a
+For known open problems from the literature (`tag: classic`), also include `level` (`1` or `2`), `source`, and a
 deduplication key `source_id` (e.g. `erdos:42`, `oeis:A000042`, `arxiv:2401.12345`).
 
 ### 2. Mathematics: `problem.lean`

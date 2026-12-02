@@ -9,13 +9,12 @@ from typing import Any, Dict, List
 DEFAULTS: Dict[str, Any] = {
     # Scoring: a formalized original problem gains 0.5 for every full 12 hours it stays open (1 point a day) until
     # the first step; from day `n` of each step `n` it is worth exactly `n` points (no growth in between, nothing
-    # beyond the last step). A step may also be `[day, points]`.
+    # beyond the last step). A step may also be `[day, points]`. Difficulty tier k = the k-th step reached (1-5).
     "points_per_period": 0.5,
     "period_hours": 12,
-    "point_steps": [10, 30],
-    # An original problem open this many days becomes a benchmark candidate (one maintainer review).
-    # Difficulty tiers: 1 from `benchmark_days`, then one more tier at each point step (tiers 1-3).
-    "benchmark_days": 3,
+    "point_steps": [5, 10, 20, 30, 50],
+    # An original problem open this many days (tier 1) becomes a benchmark candidate (one maintainer review).
+    "benchmark_days": 5,
     # New problem folders a person may add in any 7-day window (drafts included).
     "weekly_new_problems": 5,
     # Classic problems (known open problems): solving a formalized one earns the points of its level.

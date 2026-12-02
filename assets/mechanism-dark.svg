@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 196" width="960" height="196" role="img" aria-label="HEE: propose a formal statement, automatic admission, 10 or 30 points by how long it survives and one review after 3 days, closed by a machine-checked proof or disproof">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 196" width="960" height="196" role="img" aria-label="HEE: propose a formal statement, automatic admission, 5 to 50 points by how long it survives and one review after 5 days, closed by a machine-checked proof or disproof">
 <style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif}.s{font-family:'Iowan Old Style','Source Serif Pro',Charter,Georgia,serif}.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}</style>
 <rect x="0.5" y="0.5" width="222" height="158" rx="8" fill="#121211" stroke="#2e2d2a"/>
 <text x="20.5" y="32" class="m" font-size="12" fill="#6f6c65">01</text>
@@ -15,9 +15,9 @@
 <rect x="492.5" y="0.5" width="222" height="158" rx="8" fill="#121211" stroke="#2e2d2a"/>
 <text x="512.5" y="32" class="m" font-size="12" fill="#6f6c65">03</text>
 <text x="512.5" y="66" class="s" font-size="21" font-weight="600" fill="#ecebe7">Survive</text>
-<text x="512.5" y="96" class="s" font-size="18" font-weight="600" fill="#93b4dc">10 · 30 pts</text>
-<text x="512.5" y="122" font-size="12.5" fill="#9c9990">at days 10 and 30 if no one</text>
-<text x="512.5" y="141" font-size="12.5" fill="#9c9990">settles it; reviewed after 3 days</text>
+<text x="512.5" y="96" class="s" font-size="18" font-weight="600" fill="#93b4dc">5 to 50 pts</text>
+<text x="512.5" y="122" font-size="12.5" fill="#9c9990">at days 5, 10, 20, 30, 50 if no one</text>
+<text x="512.5" y="141" font-size="12.5" fill="#9c9990">settles it; reviewed after 5 days</text>
 <path d="M723.5 74 L728.5 79.5 L723.5 85" fill="none" stroke="#55534e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="738.5" y="0.5" width="222" height="158" rx="8" fill="#121211" stroke="#2e2d2a"/>
 <text x="758.5" y="32" class="m" font-size="12" fill="#6f6c65">04</text>
