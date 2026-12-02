@@ -35,6 +35,8 @@ EXAMPLES = {
     "graphs": {"n": 5, "edges": [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0]]},
     "matrices": {"rows": [[0, 1], [1, 0]]},
     "sequences": {"elements": [0, 2, 3, 7]},
+    "geometry": {"points": [[0, 0], [1, 0], ["1/2", "3/4"]]},
+    "programs": {"ints": [3, 1, 2], "text": "abc"},
 }
 
 

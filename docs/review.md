@@ -14,7 +14,7 @@ pull request ──▶ static checks (CI) ──▶ AI pre-review ──▶ main
 | Python counterexample / example (`.disproof.json`, `.proof.json`) | verified by machine | – | **none**: merged automatically |
 | Lean proof (`.proof.lean`, `.disproof.lean`) | lint + Lean CI compiles it against Mathlib | – | a maintainer merges once Lean CI passes |
 | New problem (Python, Lean, text) | lint, pre-check, duplicates, baseline solver, ID, author | ✅ | **a maintainer approves** |
-| Classic problem | as above + `source_id` deduplication | ✅ source fidelity | a maintainer approves |
+| Classic problem | as above + `source_id` deduplication | ✅ source fidelity, difficulty level | a maintainer approves and settles the level |
 | Proof in Markdown (`.proof.md`, `.disproof.md`) | format, author | ✅ proof check | **two verifiers**, or a maintainer |
 | Framework change (`hee/`, `.github/`, docs) | tests | – | a maintainer |
 
@@ -61,7 +61,7 @@ majority of the maintainers.
 | Flooding problems | 10 open original problems per person, baseline solver, maintainer approval |
 | Restating known results | AI pre-review checks the literature; challenges void them |
 | Many near-identical variants | structural duplicate check; reviewers reject variants |
-| Copying lists of famous problems | Adding a classic problem earns nothing; solving one counts a fixed 1 point |
+| Copying lists of famous problems | Adding a classic problem earns nothing; its level is checked by AI and a maintainer |
 | Planting a problem and solving it with a second account | You cannot close your own problem; `method` required from 30 points; maintainers void linked accounts |
 | Copying someone's answer from their pull request | The earliest pull request wins (creation time) |
 | Impersonation | `proposer` / `solver` must be the pull-request author |

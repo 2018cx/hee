@@ -20,6 +20,7 @@ Run `hee check <ID>` and `hee review --base origin/main` first; never review som
 | `non_trivial` | Is it free of a short standard argument, a small search, or a famous example that settles it? |
 | `not_known` | Original problems: is it not a known theorem, a published conjecture, or a statement with a known counterexample? |
 | `source_fidelity` | Classic problems: does it match the cited source exactly, and is it still open? |
+| `difficulty_level` | Classic problems: does the claimed level (1, 2, 3) match the criteria in `docs/scoring.md`? |
 | `not_a_variant` | Is it more than shifted constants or renamed objects of an existing problem? |
 | `robust_check` | Python: no floating-point fragility or bound tricks. Lean: no vacuous definitions, Mathlib notions used correctly. |
 

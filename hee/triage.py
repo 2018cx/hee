@@ -131,7 +131,7 @@ def triage(repo_root: Path, repo: str, number: int) -> Dict[str, Any]:
         labels.append("needs-changes")
 
     if to_review:
-        from hee.llm_review import render, review_text
+        from hee.llm_review import level_disputed, render, review_text
 
         model = cfg["llm_review"].get("model") or "gpt-5.5"
         done = _reviewed_blobs(repo, number)
@@ -152,6 +152,8 @@ def triage(repo_root: Path, repo: str, number: int) -> Dict[str, Any]:
                 reviews.append({"file": name, "error": str(exc)[:300]})
         if reviews:
             result["messages"].append(render(reviews, model) + "\n" + "\n".join(markers))
+            if level_disputed(reviews):
+                labels.append("level-disputed")
     elif machine:
         result["messages"] = ["❌ Machine verification failed:"] + [f"- {m}" for m in result["messages"]]
 
@@ -168,6 +170,7 @@ def triage(repo_root: Path, repo: str, number: int) -> Dict[str, Any]:
             "needs-verification": "two verifiers (or a maintainer) check the proof",
             "lean-proof": "merged once the Lean job compiles it",
             "framework": "a maintainer reviews framework changes",
+            "level-disputed": "a maintainer settles the difficulty level of the classic problem",
         }
         waiting = "; ".join(needs[label] for label in labels if label in needs)
         body = MARKER + "\n" + "\n".join(result["messages"]) + (f"\n\n**Next:** {waiting}." if waiting else "")

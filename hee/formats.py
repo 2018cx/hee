@@ -136,6 +136,7 @@ def _meta_from_mapping(raw: Dict[str, str], where: str) -> Dict[str, Any]:
         "agent": raw.get("agent", ""),
         "source": raw.get("source", ""),
         "source_id": raw.get("source_id", ""),
+        "level": raw.get("level", ""),
         "claim": "statement",
         "formalizes": raw.get("formalizes", ""),
         "imported": _bool(raw.get("imported", "")),

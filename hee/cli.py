@@ -23,6 +23,8 @@ EXAMPLES = {
     "graphs": ("Graph", "G", "G.is_connected and G.n >= 3", "G.m <= G.n * (G.n - 1) // 2"),
     "matrices": ("IntMatrix", "A", "A.is_symmetric and A.n >= 2", "A.rank <= A.n"),
     "sequences": ("IntSet", "A", "A.size >= 2", "A.sumset_size <= A.size * (A.size + 1) // 2"),
+    "geometry": ("PointSet", "P", "P.n >= 3 and P.in_unit_square", "P.min_triangle_area <= 1"),
+    "programs": ("Input", "x", "1 <= x.n <= 10", "sorted(sorted(x.ints)) == sorted(x.ints)"),
 }
 
 PY_TEMPLATE = '''"""TODO: state the claim in one sentence, e.g. "Every connected graph with n >= 3 satisfies ..."."""
@@ -101,7 +103,7 @@ def _pts(item: Dict[str, Any]) -> str:
     if item["historical"]:
         return "-"
     if item["tag"] == "classic":
-        return "1 pt"
+        return f"L{item['level']} {item['level_points']:g} pts"
     return f"{item['points']:g} pts"
 
 
@@ -147,7 +149,7 @@ def _board(title: str, rows: List[Dict[str, Any]], cols: List[str], top: int) ->
 
 def cmd_scores(args: argparse.Namespace) -> int:
     snap = load_arena_snapshot(_find_repo_root(), as_of=args.as_of)
-    print("Points: +1 a day while an original problem stays open; a solved classic problem counts 1 point.\n")
+    print("Points: +1 a day while an original problem stays open; a solved classic problem earns the points of its level.\n")
     _board("Proposers", snap["proposers"], ["open", "closed"], args.top)
     _board("Solvers", snap["solvers"], ["disproofs", "proofs", "classic"], args.top)
     _board("Models (challenger bot)", snap["models"], ["solved", "classic", "rounds", "survived"], args.top)

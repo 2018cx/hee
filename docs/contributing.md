@@ -16,7 +16,7 @@ uv tool install -e .        # or: pip install -e .   (Python >= 3.9, no dependen
 | Review or verify | approve on GitHub (reviewers / verifiers) | [`review-problem`](../skills/review-problem/SKILL.md) |
 | Challenge something merged | a *Challenge* issue with evidence | – |
 | Improve HEE itself | a pull request to `hee/`, `.github/`, `docs/`, `skills/` | – |
-| Add a known open problem (secondary) | a problem file with `tag: classic`, `source`, `source_id` | [`collect-classic`](../skills/collect-classic/SKILL.md) |
+| Add a known open problem (secondary) | a problem file with `tag: classic`, `level`, `source`, `source_id` | [`collect-classic`](../skills/collect-classic/SKILL.md) |
 
 One pull request adds one problem or one closing file. `PROPOSER` / `solver` must be the account that opens it.
 
@@ -72,8 +72,8 @@ field: combinatorics
 One precise statement with a definite truth value. Define every non-standard term.
 ```
 
-**Classic** problems (known open problems) add `tag: classic`, `source` and `source_id` (Python: `TAG`, `SOURCE`,
-`SOURCE_ID`). See [`collect-classic`](../skills/collect-classic/SKILL.md).
+**Classic** problems (known open problems) add `tag: classic`, `level` (1, 2 or 3), `source` and `source_id`
+(Python: `TAG`, `LEVEL`, `SOURCE`, `SOURCE_ID`). See [`collect-classic`](../skills/collect-classic/SKILL.md).
 
 Before opening the pull request:
 

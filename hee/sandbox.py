@@ -35,6 +35,7 @@ BANNED_NAMES = {
 BANNED_ATTRS = {"format", "format_map", "mro"}
 BANNED_NODES = (ast.ClassDef, ast.AsyncFunctionDef, ast.With, ast.AsyncWith, ast.Global, ast.Nonlocal, ast.Await)
 MAX_AST_NODES = 200
+MAX_AST_NODES_BY_DOMAIN = {"programs": 600}  # room for the program under test
 FLOAT_MARGIN = 1e-9
 EVAL_TIMEOUT_S = 10.0
 MIN_PRECHECK_INPUTS = 10
@@ -105,8 +106,9 @@ def verify_problem_ast(source: str, filename: str = "<problem.py>") -> ast.Modul
     """Enforce the deterministic pure-math subset and a compact AST."""
     tree = ast.parse(source, filename=filename)
     node_count = sum(1 for _ in ast.walk(tree))
-    if node_count > MAX_AST_NODES:
-        raise ValueError(f"Problem AST has {node_count} nodes (max {MAX_AST_NODES}). Keep problems concise.")
+    limit = MAX_AST_NODES_BY_DOMAIN.get(_infer_domain(tree) or "", MAX_AST_NODES)
+    if node_count > limit:
+        raise ValueError(f"Problem AST has {node_count} nodes (max {limit}). Keep problems concise.")
 
     for node in ast.walk(tree):
         if isinstance(node, BANNED_NODES):
@@ -237,6 +239,10 @@ def load_problem(py_path: Path) -> Problem:
 
 
 TAGS = ("original", "classic")
+# Classic difficulty levels, judged from the problem's standing in the literature:
+# 1 open question (a paper, OEIS, MathOverflow, an Erdős problem without a prize), 2 recognized problem (well known
+# in its field, open 20+ years, or with a prize), 3 world-famous problem (known far beyond its field).
+LEVELS = ("1", "2", "3")
 CLAIMS = ("forall", "exists")
 
 
@@ -247,9 +253,12 @@ def validate_meta(meta: Dict[str, Any], where: str) -> Dict[str, Any]:
         raise ValueError(f"{where}: tag must be one of {TAGS}, got {tag!r}.")
     meta["tag"] = tag
     if tag == "classic" and not meta.get("historical"):
-        for key in ("source", "source_id"):
+        for key in ("source", "source_id", "level"):
             if not str(meta.get(key, "")).strip():
-                raise ValueError(f"{where}: classic problems must set {key.upper()} (source, source_id).")
+                raise ValueError(f"{where}: classic problems must set {key.upper()} (source, source_id, level).")
+        meta["level"] = str(meta["level"]).strip()
+        if meta["level"] not in LEVELS:
+            raise ValueError(f"{where}: LEVEL must be 1, 2 or 3, got {meta['level']!r}.")
         if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*:[A-Za-z0-9._/-]+", str(meta["source_id"])):
             raise ValueError(f"{where}: source_id must look like 'erdos:123' or 'oeis:A000045'.")
     if tag == "original" and meta.get("imported"):
@@ -275,6 +284,7 @@ def read_python_meta(env: Dict[str, Any], where: str, historical: bool) -> Dict[
         "agent": text("AGENT"),
         "source": text("SOURCE"),
         "source_id": text("SOURCE_ID"),
+        "level": str(env.get("LEVEL", "")).strip(),
         "claim": claim,
         "formalizes": text("FORMALIZES"),
         "imported": env.get("IMPORTED", False) is True,

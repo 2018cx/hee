@@ -10,7 +10,8 @@ DEFAULTS: Dict[str, Any] = {
     # Scoring: +0.5 every full 12 hours open (one point a day).
     "points_per_period": 0.5,
     "period_hours": 12,
-    "classic_points": 1,  # solving a known open problem: fixed, marked with a star
+    # Classic problems (known open problems): the solver gets the points of the problem's level.
+    "classic_points": {"1": 5, "2": 10, "3": 30},
     "max_open_per_proposer": 10,  # open original problems per proposer
     "method_required_from": 30,  # points at which a closing JSON must explain its method
     # People.

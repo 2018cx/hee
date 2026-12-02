@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import random
 from typing import Any, Callable, Dict, List, Tuple
 
-from hee.primitives import graphs, integers, matrices, sequences
+from hee.primitives import geometry, graphs, integers, matrices, programs, sequences
 
 
 @dataclass(frozen=True)
@@ -65,6 +65,24 @@ DOMAINS: Dict[str, DomainSpec] = {
         from_json=sequences.IntSet.from_json,
         house_gate=sequences.house_gate_samples,
         mutate=sequences.mutate_intset,
+    ),
+    "geometry": DomainSpec(
+        name="geometry",
+        prefix="E",
+        description="Finite point sets in the plane with exact rational coordinates (distances, areas, convexity)",
+        cls=geometry.PointSet,
+        from_json=geometry.PointSet.from_json,
+        house_gate=geometry.house_gate_samples,
+        mutate=geometry.mutate_points,
+    ),
+    "programs": DomainSpec(
+        name="programs",
+        prefix="P",
+        description="Inputs to a program written in the problem file: integer lists and short strings",
+        cls=programs.Input,
+        from_json=programs.Input.from_json,
+        house_gate=programs.house_gate_samples,
+        mutate=programs.mutate_input,
     ),
 }
 
