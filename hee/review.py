@@ -1,4 +1,4 @@
-"""Pull-request referee (v0.5): `hee review --base origin/main [--author HANDLE]`.
+"""Pull-request referee: `hee review --base origin/main [--author HANDLE]`.
 
 Every problem is a folder `problems/<name>/`, named after the problem. Three pull-request transitions are allowed under `problems/`:
 

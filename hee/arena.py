@@ -1,4 +1,4 @@
-"""Scoring, benchmark stages, leaderboards, and benchmark export (v0.5).
+"""Scoring, benchmark stages, leaderboards, and benchmark export.
 
 * **Draft** (`README.md` only): unscored until someone adds `problem.lean` or `problem.py`.
 * **Original problem** (once formalized): +1 point for every full 12 hours it stays open (2 points a day),

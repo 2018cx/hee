@@ -14,6 +14,8 @@ open** (2 points a day), and everyone who made it is credited with that number.
 - **Drafts.** A plain-text `README.md` claims an idea but earns nothing until someone formalizes it. If the
   formalizer is another person, both the author and the formalizer are credited with the problem's points.
 - **Both outcomes count.** The proposer keeps the points whether the statement is later proved or disproved.
+- **Holding back a solution** earns more points only for as long as nobody else, including the challenger,
+  closes the problem first; there is no other rule against it.
 - **Void and self-close.** A voided problem earns 0 for everyone, and so does a problem closed by its own proposer
   or formalizer. Historical archive entries (`historical: true`) are unscored.
 
@@ -32,7 +34,8 @@ trivial variants are merged into the earlier problem or voided.
 | **Dataset** | an accepted problem has been solved, with its machine-checked solution |
 
 The review checks four things: the statement means something, the formal file says what the README says, the
-closing rule is sound, and the problem is original. It may include an attempt by frontier models. The reviewer is
+closing rule is sound, and the problem is original. It may include one attempt by frontier models, whose answer
+is machine-checked like any other (a Lean proof is compiled against Mathlib). The reviewer is
 named on the problem page. A problem solved before reaching 3 days keeps its points but does not enter the dataset.
 
 ## Credits

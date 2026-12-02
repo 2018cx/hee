@@ -1,4 +1,4 @@
-"""Command-line interface (`hee`) for Humanity's Endless Exam (v0.4)."""
+"""Command-line interface (`hee`) for Humanity's Endless Exam."""
 
 from __future__ import annotations
 

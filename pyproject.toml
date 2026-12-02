@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hee"
-version = "0.4.0"
+version = "0.1.0"
 description = "Humanity's Endless Exam: an open benchmark and open call for hard problems in Python, Lean and plain text"
 readme = "README.md"
 requires-python = ">=3.9"
