@@ -10,7 +10,7 @@ HEE focuses on original problems, but known open problems from the literature ma
 earns `20`, `50`, or `150` points according to its difficulty level (`1`, `2`, or `3`).
 
 1. Check `hee ls --all -t classic` so you do not duplicate an existing `source_id`.
-2. Scaffold `problems/HEE-NNNN/` (`hee new -f lean -p @your-handle`) and set the classic fields in `README.md`:
+2. Scaffold `problems/<name>/` (`hee new <name> -f lean -p @your-handle`) and set the classic fields in `README.md`:
    ```markdown
    ---
    proposer: "@your-github-handle"

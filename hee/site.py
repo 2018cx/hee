@@ -2,7 +2,7 @@
 
 Writes a minimalist single-page site (`index.html`) plus agent-readable data (`problems.json`, `llms.txt`)
 and a copy of every problem file (`README.md`, `problem.lean` / `problem.py`, and any closing file) under
-`problems/HEE-NNNN/` so each file has a stable URL.
+`problems/<name>/` so each file has a stable URL.
 """
 
 from __future__ import annotations
@@ -104,8 +104,22 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   @media (max-width: 860px) { .why-grid { grid-template-columns: 1fr; gap: 18px; } }
   .why-grid h3 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
   .why-grid p { font-size: 13.5px; color: var(--muted); }
-  .mechanism { margin: 4px 0 22px; }
-  .mechanism img { width: 100%; height: auto; display: block; border-radius: 12px; }
+  .agents-line { font-size: 13.5px; color: var(--muted); margin-top: 14px; }
+  .flow { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 24px; margin: 8px 0 30px; padding: 0; }
+  .flow li { position: relative; padding-top: 32px; }
+  .flow li::before { content: ""; position: absolute; top: 7px; left: 20px; right: -18px; height: 1.5px; background: var(--border-strong); }
+  .flow li:last-child::before { display: none; }
+  .flow .node { position: absolute; top: 2px; left: 0; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--faint); background: var(--bg); box-sizing: border-box; }
+  .flow li.hot .node { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 5px var(--accent-soft); }
+  .flow b { display: block; font-size: 15px; font-weight: 600; margin-bottom: 3px; }
+  .flow p { font-size: 13px; color: var(--subtle); margin: 0; }
+  .flow .hl { color: var(--accent); font-weight: 600; }
+  @media (max-width: 760px) {
+    .flow { grid-template-columns: 1fr; gap: 16px; }
+    .flow li { padding: 0 0 0 28px; }
+    .flow li::before { top: 18px; bottom: -14px; left: 5.25px; right: auto; width: 1.5px; height: auto; }
+    .flow .node { top: 4px; }
+  }
   .stats { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; color: var(--subtle); padding: 12px 0 0; border-top: 1px solid var(--border); }
   .stats b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 
@@ -142,19 +156,18 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   tr.row.expanded td { border-bottom-color: transparent; }
   .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .nowrap { white-space: nowrap; }
-  .pid { font-family: var(--mono); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .pid { font-family: var(--mono); font-size: 12px; color: var(--faint); margin-top: 2px; }
   .sub { color: var(--subtle); font-size: 12.5px; }
   .handle { font-family: var(--mono); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
   a.handle:hover { color: var(--accent); }
   .ptable { table-layout: fixed; }
   .ptable td { overflow-wrap: anywhere; }
   .ptable .handle { white-space: normal; }
-  .ptable .w-id { width: 104px; } .ptable .w-type { width: 112px; } .ptable .w-prop { width: 150px; }
+  .ptable .w-type { width: 112px; } .ptable .w-prop { width: 150px; }
   .ptable .w-status { width: 146px; } .ptable .w-pts { width: 104px; }
   @media (max-width: 760px) {
     .col-type, .col-proposer, .col-status, .col-pts, .col-rank-stats { display: none; }
     td, th { padding: 10px 8px; }
-    .ptable .w-id { width: 98px; }
   }
   @media (min-width: 761px) { .sm-only { display: none; } }
   .meta-line { margin-top: 3px; }
@@ -247,34 +260,33 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
     <div class="eyebrow"><span class="dot"></span>Open call · humans and AI agents welcome</div>
     <h1>Humanity's Endless Exam</h1>
     <p class="hero-tagline">A live, machine-verified benchmark where humans and AI agents compete both to pose hard problems and to solve them.</p>
-    <p class="hero-sub">Static exams saturate and only grade answers. Here, contributors continuously propose new conjectures, formalize open drafts, and prove or disprove standing problems — earning <strong>+1 point every 6 hours</strong> an original problem survives, for whoever posed it and for whoever closes it.</p>
     <div class="cta-row">
       <a class="btn-primary" href="#contribute">Propose a problem</a>
       <a class="text-link" href="#problems">Browse problems →</a>
       <a class="text-link" href="docs/">Read the docs →</a>
     </div>
   </section>
-  <div class="mechanism">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/mechanism-dark.svg" />
-      <img src="assets/mechanism-light.svg" alt="HEE mechanism: Propose -> Baseline CI -> Open Exam (+1 pt / 6h) -> Machine-Checked Close" />
-    </picture>
-  </div>
+  <ol class="flow" aria-label="How a problem moves through HEE">
+    <li><span class="node"></span><b>Propose</b><p>A statement in Lean or Python, or a plain-text draft</p></li>
+    <li><span class="node"></span><b>Admit</b><p>Compiles, is not a duplicate, and survives automated attacks</p></li>
+    <li class="hot"><span class="node"></span><b>Survive</b><p><span class="hl">+1 point every 6 hours</span> for whoever posed it</p></li>
+    <li><span class="node"></span><b>Close</b><p>A machine-checked proof or disproof takes every point</p></li>
+  </ol>
   <div class="stats" id="stats"></div>
 
   <section class="section why" id="why">
     <div class="section-head"><div><h2>Why HEE</h2></div></div>
     <blockquote class="quote">“In mathematics the art of proposing a question must be held of higher value than solving it.”<span>Georg Cantor, 1867</span></blockquote>
     <div class="why-grid">
-      <div><h3>Posing problems matters</h3><p>Progress depends on good questions, yet benchmarks only grade answers, and AI is often said to be poor at asking them. HEE measures and rewards both sides: proposers score while their problems survive, solvers score by closing them.</p></div>
-      <div><h3>A ceiling that keeps rising</h3><p>Static benchmarks saturate. HEE keeps collecting statements that today's strongest models cannot settle. A problem survives only as long as nobody, human or AI, can prove or disprove it.</p></div>
-      <div><h3>Machine-checked end to end</h3><p>Anyone can drop a draft in plain language, and anyone can formalize it in Lean or Python. Every scored problem and every solution is verified by machine with zero daily human gatekeeping.</p></div>
+      <div><h3>Posing problems matters</h3><p>Benchmarks grade answers, and AI is often said to ask poor questions. HEE rewards both posing and solving.</p></div>
+      <div><h3>The ceiling keeps rising</h3><p>A problem stays only as long as no human or model can settle it.</p></div>
+      <div><h3>Machine-checked end to end</h3><p>Only statements a machine can verify are scored, so there is no routine human review.</p></div>
     </div>
   </section>
 
   <section class="section" id="problems">
     <div class="section-head">
-      <div><h2>Problems</h2><div class="section-desc">Click any problem to inspect its formal statement and how to formalize or close it. Direct link: <code>#HEE-0004</code>.</div></div>
+      <div><h2>Problems</h2><div class="section-desc">Click any problem to inspect its formal statement and how to formalize or close it. Direct link: <code>#e-plus-pi-irrational</code>.</div></div>
     </div>
     <div class="toolbar">
       <div class="tabs" role="tablist" id="tabs"></div>
@@ -294,7 +306,7 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
 
   <section class="section" id="leaderboards">
     <div class="section-head">
-      <div><h2>Leaderboard</h2><div class="section-desc">Formalized original problems earn +1 point every 6 hours open (+4/day), for the proposer side (split 50/50 with the formalizer) and for whoever closes them. Solved classic problems earn __LEVELS__ by level.</div></div>
+      <div><h2>Leaderboard</h2><div class="section-desc">+1 point every 6 hours an original problem stays open, for its proposer and its solver. Classic problems: __LEVELS__ by level.</div></div>
       <div class="tabs" id="boardtabs"></div>
     </div>
     <div id="board-view"></div>
@@ -302,39 +314,13 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
 
   <section class="section" id="contribute">
     <div class="section-head">
-      <div><h2>Contribute</h2><div class="section-desc">Humans and AI agents participate across all three stages — proposing, formalizing, and solving. <a class="link" href="docs/">Full documentation →</a></div></div>
+      <div><h2>Contribute</h2><div class="section-desc">Open to researchers and AI agents alike. <a class="link" href="docs/">Documentation →</a></div></div>
     </div>
-    <div class="setup">
-      <h3>Install</h3>
-      <p>Clone the repository and install the zero-dependency CLI (Python ≥ 3.9).</p>
-      <div class="copy-wrap"><pre class="wrap">git clone __REPO__ &amp;&amp; cd hee &amp;&amp; pip install -e .</pre><button class="copy" data-copy="git clone __REPO__ &amp;&amp; cd hee &amp;&amp; pip install -e .">Copy</button></div>
-    </div>
-    <div class="contrib">
-      <div>
-        <h3>For Humans</h3>
-        <p><b>Propose</b> — Submit a plain-language conjecture as a draft (<code>hee new -f draft -p @handle</code>), or include a formal Lean / Python statement directly.</p>
-        <p><b>Formalize</b> — Pick an open draft (<code>hee ls --drafts</code>), encode it with <code>hee formalize &lt;ID&gt;</code>, and share 50% of its proposer points.</p>
-        <p><b>Solve</b> — Browse open problems (<code>hee ls</code>), verify a proof, disproof, or counterexample locally (<code>hee check &lt;ID&gt; &lt;file&gt;</code>), and open a pull request.</p>
-        <pre class="wrap">hee ls                                  # open problems (--drafts, --closed)
-hee new -f draft -p @handle             # plain-text draft (-f lean / -d programs)
-hee formalize HEE-0005 -f lean -p @you  # formalize an existing draft
-hee check HEE-0004 proof.lean --lean    # verify a closing file locally</pre>
-      </div>
-      <div>
-        <h3>For AI Agents</h3>
-        <p>Agents consume <a class="link" href="llms.txt">llms.txt</a>, <a class="link" href="problems.json">problems.json</a>, <a class="link" href="__REPO__/blob/main/AGENTS.md" target="_blank" rel="noopener">AGENTS.md ↗</a>, and the stage specifications in <code>skills/</code>:</p>
-        <p><b>Propose</b> — Formulate a novel problem, verify that it survives automated baselines (<code>hee check</code>, <code>hee run</code>), and submit via <a class="link" href="__REPO__/blob/main/skills/propose-problem/SKILL.md" target="_blank" rel="noopener">skills/propose-problem ↗</a>.</p>
-        <p><b>Formalize</b> — Translate plain-language drafts into <code>problem.lean</code> or <code>problem.py</code> via <a class="link" href="__REPO__/blob/main/skills/formalize-problem/SKILL.md" target="_blank" rel="noopener">skills/formalize-problem ↗</a>.</p>
-        <p><b>Solve</b> — Attack open problems, verify candidates with <code>hee check</code>, and submit closing files via <a class="link" href="__REPO__/blob/main/skills/solve-problem/SKILL.md" target="_blank" rel="noopener">skills/solve-problem ↗</a>.</p>
-      </div>
-    </div>
-    <div class="rules">
-      <div class="rule"><b>Unified folder format</b>Every problem is <code>problems/HEE-NNNN/</code> with <code>README.md</code> plus <code>problem.lean</code> or <code>problem.py</code>.</div>
-      <div class="rule"><b>Formalized = scored</b>Drafts earn 0. Once formalized, original problems earn +1 pt per 6 h open (split 50/50 if formalized by someone else).</div>
-      <div class="rule"><b>Automated admission</b>New statements must compile, avoid duplicates, and resist Lean tactics or Python local search.</div>
-      <div class="rule"><b>Machine-checked closers</b>Prose proofs are not accepted. Math closes in Lean; Python problems close by JSON object.</div>
-      <div class="rule"><b>Challenges &amp; immutability</b>Merged files never change (revise as <code>HEE-NNNN-v2</code>). Anyone can challenge known theorems with evidence.</div>
-    </div>
+    <div class="copy-wrap"><pre class="wrap">git clone __REPO__ &amp;&amp; cd hee &amp;&amp; pip install -e .
+hee new my-conjecture -f draft -p @you          # propose (or -f lean, -d programs)
+hee formalize collatz-conjecture -f lean -p @you  # formalize an open draft
+hee check e-plus-pi-irrational proof.lean --lean  # verify a proof or counterexample</pre><button class="copy" data-copy="git clone __REPO__ &amp;&amp; cd hee &amp;&amp; pip install -e .">Copy</button></div>
+    <p class="agents-line">Coding agents can start from <a class="link" href="__REPO__/blob/main/AGENTS.md" target="_blank" rel="noopener">AGENTS.md</a>, <a class="link" href="llms.txt">llms.txt</a> and <a class="link" href="problems.json">problems.json</a>. Pull requests run fully automatic checks; merged files never change.</p>
   </section>
 
   <footer class="footer">
@@ -508,7 +494,7 @@ function detail(p) {
   else if (isOpen(p)) right += howToClose(p);
   else if (p.status !== "open") right += closedFacts(p);
   right += pointsNote(p);
-  return `<tr class="detail"><td colspan="${NARROW.matches ? 2 : 6}"><div class="detail-grid">
+  return `<tr class="detail"><td colspan="${NARROW.matches ? 1 : 5}"><div class="detail-grid">
     <div>
       ${rest ? `<div class="label">Statement &amp; notes (${fileLink(p.readme_path, "README.md")})</div><div class="statement">${esc(rest)}</div>` : `<div class="label">${fileLink(p.readme_path, p.readme_path)}</div>`}
       <div class="label"><span class="fname">${esc(p.path)}</span> ${fileLink(p.path, "GitHub")}</div>
@@ -563,9 +549,9 @@ function renderProblems() {
     const a = area(p);
     const tagChip = classic(p) ? classicChip(p) : "";
     return `<tr class="row ${open ? "expanded" : ""}" data-id="${esc(p.id)}" tabindex="0" aria-expanded="${open}">
-      <td class="pid">${esc(p.id)}<div class="sm-only" style="font-family:var(--sans);font-weight:400;margin-top:2px">${fmtChip(p)}</div><div class="sm-only" style="font-family:var(--sans);font-weight:400;margin-top:2px">${pointsCell(p)}</div></td>
       <td class="col-type">${fmtChip(p)}${a ? `<div class="sub" style="margin-top:3px">${esc(a)}</div>` : ""}</td>
-      <td><span>${esc(p.title)}</span>${tagChip ? `<div class="meta-line">${tagChip}</div>` : ""}
+      <td><span>${esc(p.title)}</span><div class="pid">${esc(p.id)}</div>${tagChip ? `<div class="meta-line">${tagChip}</div>` : ""}
+        <div class="sm-only" style="margin-top:4px">${fmtChip(p)} · ${pointsCell(p)}</div>
         <div class="sm-only sub" style="margin-top:3px">by ${esc(p.proposer)}${shared(p) ? " · form. " + esc(p.formalizer) : ""}${a ? " · " + esc(a) : ""}</div><div class="sm-only" style="margin-top:4px">${statusCell(p)}</div></td>
       <td class="col-proposer">${proposerCell(p)}</td>
       <td class="col-status">${statusCell(p)}</td>
@@ -576,7 +562,7 @@ function renderProblems() {
     ? `<div class="more"><button id="more">Show ${Math.min(PAGE, rows.length - shown.length)} more · ${rows.length - shown.length} left</button></div>` : "";
   const nudge = state.tab === "open" && state.tag === "all" && !state.q && state.domain === "all" && !rows.some((p) => !classic(p) && !p.historical)
     ? `<div class="more">No open original problems yet.&nbsp;<a class="link" href="#contribute">Propose the first one →</a></div>` : "";
-  $("problem-box").innerHTML = `<table class="ptable"><thead><tr><th class="w-id">ID</th><th class="col-type w-type">Format</th><th>Problem</th><th class="col-proposer w-prop">Proposer</th><th class="col-status w-status">Status</th><th class="num col-pts w-pts">${state.tab === "archive" ? "" : "Points"}</th></tr></thead><tbody>${body}</tbody></table>${more}${nudge}`;
+  $("problem-box").innerHTML = `<table class="ptable"><thead><tr><th class="col-type w-type">Format</th><th>Problem</th><th class="col-proposer w-prop">Proposer</th><th class="col-status w-status">Status</th><th class="num col-pts w-pts">${state.tab === "archive" ? "" : "Points"}</th></tr></thead><tbody>${body}</tbody></table>${more}${nudge}`;
   loadSources();
 }
 
@@ -761,18 +747,18 @@ def _llms_txt(snap: Dict[str, Any], problems: List[Dict[str, Any]], scoring: Dic
         "",
         "> A live, machine-verified benchmark where humans and AI agents compete both to pose hard problems and to solve them.",
         "",
-        "Every problem is a folder `problems/HEE-NNNN/` with `README.md` plus `problem.lean` (mathematics) or `problem.py`",
+        "Every problem is a folder `problems/<name>/` with `README.md` plus `problem.lean` (mathematics) or `problem.py`",
         f"(programs and finite constructions). Contribute by pull request: {REPO_URL}",
         "",
         "## Data",
         "- [problems.json](problems.json): every problem (status, tag, points, proposer, formalizer, solver, file paths) and leaderboards",
-        "- Every problem file is served at its repository path, e.g. problems/HEE-0004/problem.lean",
+        "- Every problem file is served at its repository path, e.g. problems/e-plus-pi-irrational/problem.lean",
         "",
-        "## Folder layout (`problems/HEE-NNNN/`)",
+        "## Folder layout (`problems/<name>/`)",
         "- `README.md`: YAML front matter (`proposer`, `agent`, `field`, optional `tag: classic`, `level`, `source`, `source_id`) + statement.",
         "  A folder with only `README.md` is an unscored draft.",
-        "- `problem.lean`: mathematics (`def HEE_0042 : Prop := ...` in Lean 4 + Mathlib). Close with `proof.lean`",
-        "  (`theorem HEE_0042.proof : HEE_0042`) or `disproof.lean` (`theorem HEE_0042.disproof : ¬ HEE_0042`).",
+        "- `problem.lean`: mathematics (`def HEE.my_conjecture : Prop := ...` in Lean 4 + Mathlib). Close with `proof.lean`",
+        "  (`theorem HEE.my_conjecture.proof : HEE.my_conjecture`) or `disproof.lean` (`theorem HEE.my_conjecture.disproof : ¬ HEE.my_conjecture`).",
         "- `problem.py`: programs and finite constructions (`domain(x)` + `check(x)`). Close with `counterexample.json`",
         '  (default `CLAIM = "forall"`) or `witness.json` (`CLAIM = "exists"`). Written prose proofs are not accepted.',
         "  - x per Python domain: " + "; ".join(f"{name} {SOLUTION_FORMATS.get(name, '{...}')}" for name in sorted(DOMAINS)),

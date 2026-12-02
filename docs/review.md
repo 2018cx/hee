@@ -18,11 +18,11 @@ flowchart LR
 
 A new original problem or formalization merges automatically once all checks pass:
 
-- **Format & immutability** (`hee review`): valid `HEE-NNNN` folder, matching GitHub handle (`proposer` /
+- **Format & immutability** (`hee review`): valid `<name>` folder, matching GitHub handle (`proposer` /
   `formalizer`), open-problem limit (`<= 10` per formalizer), no edits to merged files, no structural duplicates.
 - **Lean baseline** (`hee lean-check --baseline`): `problem.lean` elaborates against pinned Mathlib with no `sorry`
   or extra axioms, and standard automation (`decide`, `norm_num`, `omega`, `linarith`, `positivity`, `ring`,
-  `simp`, `aesop`, `exact?`) fails to prove either `HEE_NNNN` or `¬ HEE_NNNN`.
+  `simp`, `aesop`, `exact?`) fails to prove either `HEE.<name>` or `¬ HEE.<name>`.
 - **Python baseline** (`hee review`): `problem.py` passes AST safety lint, holds on `>= 10` small built-in inputs,
   and survives three seeds of simulated-annealing local search (`hee run`).
 

@@ -1,13 +1,13 @@
 name: Challenge
 description: Challenge a merged problem or formalization (known result, duplicate, unfaithful formalization, or benchmark bug).
-title: "Challenge HEE-0042: "
+title: "Challenge my-conjecture: "
 labels: [challenge]
 body:
   - type: input
     id: problem
     attributes:
       label: Problem ID
-      placeholder: HEE-0042
+      placeholder: my-conjecture
     validations:
       required: true
   - type: dropdown

@@ -45,7 +45,7 @@ def load_config(repo_root: Path) -> Dict[str, Any]:
 
 
 def load_decisions(repo_root: Path) -> List[Dict[str, Any]]:
-    """Maintainer rulings, e.g. `{"id": "HEE-0042", "action": "void", "reporter": "@dave", "reason": "...",
+    """Maintainer rulings, e.g. `{"id": "collatz-conjecture", "action": "void", "reporter": "@dave", "reason": "...",
     "date": "2027-01-05", "ref": "#12"}`. The only action is `void`: the problem is withdrawn (a known result,
     an unfaithful formalization, or a benchmark bug) and earns nothing."""
     path = repo_root / "maintainers" / "decisions.json"

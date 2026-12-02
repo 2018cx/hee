@@ -24,7 +24,7 @@ from hee.formats import (
 )
 from hee.primitives import DOMAINS
 from hee.review import review_pull_request
-from hee.sandbox import ID_RE, evaluate_solution, extract_solution_payload, search_solution
+from hee.sandbox import ID_RE, check_problem_id, evaluate_solution, extract_solution_payload, search_solution
 from hee.site import build_static_site
 
 EXAMPLES = {
@@ -93,15 +93,6 @@ def _resolve_dir(repo_root: Path, spec: str) -> Path:
     if target.is_dir():
         return target
     raise SystemExit(f"hee: problem {spec!r} not found under {repo_root / 'problems'}.")
-
-
-def _next_id(repo_root: Path) -> str:
-    used = []
-    for d in problem_dirs(repo_root):
-        m = re.match(r"HEE-(\d{4})", d.name)
-        if m:
-            used.append(int(m.group(1)))
-    return f"HEE-{max(used, default=0) + 1:04d}"
 
 
 def _label(item: Dict[str, Any]) -> str:
@@ -180,9 +171,11 @@ def cmd_new(args: argparse.Namespace) -> int:
     fmt = args.format or ("python" if args.domain else "lean")
     if fmt == "python" and not args.domain:
         raise SystemExit("hee: Python problems need -d/--domain (" + ", ".join(sorted(DOMAINS)) + ").")
-    problem_id = args.problem_id or _next_id(root)
-    if not ID_RE.match(problem_id):
-        raise SystemExit(f"hee: ID must look like HEE-0042, got {problem_id!r}.")
+    problem_id = args.problem_id
+    try:
+        check_problem_id(problem_id)
+    except ValueError as exc:
+        raise SystemExit(f"hee: {exc}")
     pdir = root / "problems" / problem_id
     if pdir.exists():
         raise SystemExit(f"hee: {problem_id} already exists.")
@@ -238,6 +231,7 @@ def _check_all(root: Path) -> int:
     seen_fp: Dict[str, str] = {}
     seen_source: Dict[str, str] = {}
     dirs = problem_dirs(root)
+    idw = max([len(d.name) for d in problem_dirs(root)] + [14])
     for pdir in dirs:
         rel = pdir.relative_to(root)
         try:
@@ -263,7 +257,7 @@ def _check_all(root: Path) -> int:
                 info = read_closer(rec, closer)
                 status += f", {info['outcome']} by {info['solver']}"
                 closers += 1
-            print(f"[PASS] {rec.id:<14} {rec.area:<11} {status}")
+            print(f"[PASS] {rec.id:<{idw}} {rec.area:<11} {status}")
         except Exception as exc:  # noqa: BLE001
             failures += 1
             print(f"[FAIL] {rel}: {exc}")
@@ -475,15 +469,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--as-of")
     p.set_defaults(func=cmd_scores)
 
-    p = sub.add_parser("new", help="Scaffold problems/HEE-<next>/ (draft, Lean, or Python)")
-    p.add_argument("problem_id", nargs="?", help="e.g. HEE-0042 (default: next free ID)")
+    p = sub.add_parser("new", help="Scaffold problems/<name>/ (draft, Lean, or Python)")
+    p.add_argument("problem_id", metavar="name", help="Folder name after the problem, e.g. collatz-conjecture")
     p.add_argument("-f", "--format", choices=["lean", "python", "draft"], default=None)
     p.add_argument("-d", "--domain", choices=sorted(DOMAINS), help="Python domain (programs, geometry, graphs, ...)")
     p.add_argument("-p", "--proposer", required=True, help="Your GitHub handle, e.g. @octocat")
     p.set_defaults(func=cmd_new)
 
     p = sub.add_parser("formalize", help="Add problem.lean or problem.py to an existing draft")
-    p.add_argument("problem_id", help="Draft ID, e.g. HEE-0005")
+    p.add_argument("problem_id", metavar="name", help="Draft name, e.g. collatz-conjecture")
     p.add_argument("-f", "--format", choices=["lean", "python"], default=None)
     p.add_argument("-d", "--domain", choices=sorted(DOMAINS))
     p.add_argument("-p", "--formalizer", required=True, help="Your GitHub handle, e.g. @octocat")
@@ -504,7 +498,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.set_defaults(func=cmd_review)
 
     p = sub.add_parser("run", help="Run the Python baseline solver, or print/launch an agent prompt")
-    p.add_argument("problem", help="Problem ID, e.g. HEE-0042")
+    p.add_argument("problem", help="Problem name, e.g. collatz-conjecture")
     p.add_argument("--steps", type=int, default=3000)
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("-s", "--solver", default="@your-handle", help="Handle written into --out")

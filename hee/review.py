@@ -1,12 +1,12 @@
 """Pull-request referee (v0.4): `hee review --base origin/main [--author HANDLE]`.
 
-Every problem is a folder `problems/HEE-NNNN/`. Three pull-request transitions are allowed under `problems/`:
+Every problem is a folder `problems/<name>/`, named after the problem. Three pull-request transitions are allowed under `problems/`:
 
-1. **New problem** (`HEE-NNNN/` does not exist on `base` yet): adds `README.md`, optionally together with
+1. **New problem** (`<name>/` does not exist on `base` yet): adds `README.md`, optionally together with
    `problem.lean` or `problem.py` (never a closing file in the same pull request).
-2. **Formalization** (`HEE-NNNN/README.md` is on `base`, without a formal file): adds `problem.lean` or
+2. **Formalization** (`<name>/README.md` is on `base`, without a formal file): adds `problem.lean` or
    `problem.py` (never edits `README.md` or closes in the same pull request).
-3. **Solution / proof** (`HEE-NNNN/` is already formalized on `base`, and not yet closed): adds exactly one
+3. **Solution / proof** (`<name>/` is already formalized on `base`, and not yet closed): adds exactly one
    closing file (`proof.lean`, `disproof.lean`, `counterexample.json` or `witness.json`).
 
 Original drafts, original formalizations, and all valid solutions/proofs require zero human review (`auto` or
@@ -96,7 +96,7 @@ def review_pull_request(
                 needs.add("review")
                 continue
             errors.append(
-                f"{path}: unexpected path. Use `problems/HEE-NNNN/{README_FILE}`, `problem.lean`, `problem.py`, "
+                f"{path}: unexpected path. Use `problems/<name>/{README_FILE}`, `problem.lean`, `problem.py`, "
                 "or one closing file (`proof.lean`, `disproof.lean`, `counterexample.json`, `witness.json`)."
             )
             continue

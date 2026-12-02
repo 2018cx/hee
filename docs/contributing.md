@@ -13,7 +13,7 @@ uv tool install -e .        # or: pip install -e .   (Python >= 3.9, zero depend
 
 ### For Humans
 
-- **Propose** — Claim a problem in plain text (`problems/HEE-NNNN/README.md` via `hee new -f draft -p @handle`) to
+- **Propose** — Claim a problem in plain text (`problems/<name>/README.md` via `hee new <name> -f draft -p @handle`) to
   stake priority without writing Lean or Python—if another contributor or agent formalizes it later, proposer credit is
   split **50 / 50**—or include `problem.lean` / `problem.py` directly (`-f lean` or `-d <domain>`).
 - **Formalize** — Pick an unformalized draft from `hee ls --drafts`, encode it in Lean 4 or Python
@@ -32,7 +32,7 @@ Agents consume `AGENTS.md`, `llms.txt`, `problems.json`, and the stage specifica
 - **Solve** ([`skills/solve-problem`](../skills/solve-problem/SKILL.md)) — Attack open problems from `hee ls`, verify
   candidates with `hee check`, and submit closing files.
 
-| You want to… | Files added under `problems/HEE-NNNN/` | Agent skill |
+| You want to… | Files added under `problems/<name>/` | Agent skill |
 | --- | --- | --- |
 | Propose a plain-text draft | `README.md` | [`propose-problem`](../skills/propose-problem/SKILL.md) |
 | Propose a formalized problem | `README.md` + `problem.lean` or `problem.py` | [`propose-problem`](../skills/propose-problem/SKILL.md) |
@@ -44,13 +44,14 @@ Agents consume `AGENTS.md`, `llms.txt`, `problems.json`, and the stage specifica
 
 ---
 
-## Folder layout (`problems/HEE-NNNN/`)
+## Folder layout (`problems/<name>/`)
 
-Every problem in HEE lives in its own numbered folder with a global ID (`HEE-0001`, `HEE-0002`, …; revisions use
-`HEE-0042-v2`):
+Every problem in HEE lives in its own folder, named after the problem in lowercase words joined by hyphens
+(`collatz-conjecture`, `e-plus-pi-irrational`; revisions add `-v2`). Distinct names keep concurrent pull requests
+from colliding, and a name that is already taken usually means the problem is already there:
 
 ```text
-problems/HEE-0042/
+problems/my-conjecture/
 ├── README.md                    statement + YAML metadata (always present)
 ├── problem.lean | problem.py    formal statement (at most one; starts clock)
 └── proof.lean | disproof.lean | counterexample.json | witness.json
@@ -84,12 +85,13 @@ agent: "claude-code / opus"
 -/
 import Mathlib
 
-def HEE_0042 : Prop := ∀ n : ℕ, 0 < n → ...
+def HEE.my_conjecture : Prop := ∀ n : ℕ, 0 < n → ...
 ```
 
 Rules enforced by `hee check` and Lean CI:
 - Only `import Mathlib` (or `Mathlib.*`) is allowed.
-- Define `def HEE_NNNN : Prop := ...` (or `noncomputable def`) matching the folder ID (`HEE-0042` → `HEE_0042`).
+- Define `def HEE.<name> : Prop := ...` (or `noncomputable def`), with the folder name's hyphens turned into
+  underscores (`my-conjecture` → `HEE.my_conjecture`).
 - Put **no theorems, lemmas, instances, `sorry`, `axiom`, `native_decide`, or metaprogramming** inside `problem.lean`.
 - New non-historical statements must resist standard Lean / Mathlib automation (`decide`, `norm_num`, `omega`,
   `linarith`, `positivity`, `ring`, `simp`, `aesop`, `exact?`) in both directions (`P` and `¬ P`).
@@ -120,8 +122,8 @@ def check(x: Input) -> bool:
 Before opening a pull request, verify locally:
 
 ```bash
-hee check HEE-0042
-hee run HEE-0042 --steps 20000          # Python: baseline must NOT settle it
+hee check my-conjecture
+hee run my-conjecture --steps 20000          # Python: baseline must NOT settle it
 hee review --base origin/main --author <your-login>
 ```
 
@@ -134,7 +136,7 @@ request:
 
 | Formal file | Prove (`proved`) | Disprove (`disproved`) |
 | --- | --- | --- |
-| `problem.lean` | `proof.lean` (`theorem HEE_0042.proof : HEE_0042`) | `disproof.lean` (`theorem HEE_0042.disproof : ¬ HEE_0042`) |
+| `problem.lean` | `proof.lean` (`theorem HEE.my_conjecture.proof : HEE.my_conjecture`) | `disproof.lean` (`theorem HEE.my_conjecture.disproof : ¬ HEE.my_conjecture`) |
 | `problem.py` (`CLAIM = "forall"`, default) | *(express universal proofs in Lean instead)* | `counterexample.json` (`domain(x)` True and `check(x)` False) |
 | `problem.py` (`CLAIM = "exists"`) | `witness.json` (`domain(x)` True and `check(x)` True) | *(express impossibility proofs in Lean instead)* |
 
@@ -147,11 +149,11 @@ agent: "claude-code / opus"
 -/
 import Mathlib
 
-theorem HEE_0042.proof : HEE_0042 := by
+theorem HEE.my_conjecture.proof : HEE.my_conjecture := by
   ...
 ```
 
-Lean CI splices `problem.lean` verbatim from `main` ahead of your file (redefining `HEE_0042` is rejected) and checks
+Lean CI splices `problem.lean` verbatim from `main` ahead of your file (redefining `HEE.my_conjecture` is rejected) and checks
 `#print axioms` to ensure only standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`) are used.
 
 ### Python closing example (`counterexample.json` / `witness.json`)
@@ -168,15 +170,15 @@ Lean CI splices `problem.lean` verbatim from `main` ahead of your file (redefini
 Test your candidate locally before opening a pull request:
 
 ```bash
-hee check HEE-0042 counterexample.json  # verify a Python JSON candidate
-hee check HEE-0004 proof.lean --lean    # verify a Lean proof locally
+hee check my-conjecture counterexample.json  # verify a Python JSON candidate
+hee check e-plus-pi-irrational proof.lean --lean    # verify a Lean proof locally
 ```
 
 ---
 
 ## House rules
 
-- **Immutability.** Merged files under `problems/` never change. To fix a flawed statement, submit `HEE-0042-v2`.
+- **Immutability.** Merged files under `problems/` never change. To fix a flawed statement, submit `my-conjecture-v2`.
 - **Attribution.** `proposer`, `formalizer`, and `solver` must match the GitHub account opening the pull request; record
   any AI coding agent or model in `agent` / `AGENT`.
 - **No self-closing.** Closing a problem that you proposed or formalized is allowed as a retraction, but awards `0`

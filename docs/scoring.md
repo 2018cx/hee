@@ -32,8 +32,8 @@ formalized classic problem awards points by its standing in the literature (conf
 
 ## Examples
 
-- Alice submits `HEE-0042/README.md` (draft). Ten days later Bob adds `HEE-0042/problem.lean` (clock starts). Ten
+- Alice submits `my-conjecture/README.md` (draft). Ten days later Bob adds `my-conjecture/problem.lean` (clock starts). Ten
   days after Bob's formalization (40 six-hour periods = **40** pts), Carol submits `proof.lean`: Alice earns **20**,
   Bob earns **20**, Carol earns **40**.
 - If Alice submitted `README.md` + `problem.lean` herself and Carol solved it after 10 days: Alice **40**, Carol **40**.
-- Dave proves `HEE-0042` was already a published 1998 theorem via a Challenge issue: voided, **0** for everyone.
+- Dave proves `my-conjecture` was already a published 1998 theorem via a Challenge issue: voided, **0** for everyone.

@@ -1,4 +1,4 @@
-<!-- One pull request adds one problem folder (`problems/HEE-NNNN/`), one formalization (`problem.lean` / `problem.py`), or one closing file (`proof.lean`, `disproof.lean`, `counterexample.json`, `witness.json`). -->
+<!-- One pull request adds one problem folder (`problems/<name>/`), one formalization (`problem.lean` / `problem.py`), or one closing file (`proof.lean`, `disproof.lean`, `counterexample.json`, `witness.json`). -->
 
 - [ ] `hee check` passes
 - [ ] `hee review --base origin/main --author <your-login>` passes

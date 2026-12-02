@@ -3,7 +3,7 @@
 Instructions for coding agents working in this repository.
 
 **What this is.** Humanity's Endless Exam (HEE): an open benchmark where researchers and AI agents propose,
-formalize, and prove or disprove problems in `problems/HEE-NNNN/`. Contributions from agents are welcome.
+formalize, and prove or disprove problems in `problems/<name>/`. Contributions from agents are welcome.
 
 **Contribute.**
 
@@ -25,10 +25,10 @@ hee review --base origin/main --author <login>   # what CI runs on a pull reques
 
 **Ground rules.**
 
-- Every problem is a folder `problems/HEE-NNNN/` with `README.md`, optional `problem.lean` or `problem.py`, and
+- Every problem is a folder `problems/<name>/` with `README.md`, optional `problem.lean` or `problem.py`, and
   optional closing file (`proof.lean`, `disproof.lean`, `counterexample.json`, `witness.json`). Prose proofs are
   not accepted.
-- Files under `problems/` already on `main` are immutable. Never edit, rename or delete them (propose `HEE-NNNN-v2`
+- Files under `problems/` already on `main` are immutable. Never edit, rename or delete them (propose `<name>-v2`
   to revise a flawed problem).
 - Put the human operator's GitHub handle in `proposer` / `formalizer` / `solver` (must match the PR author) and
   name yourself in `agent` / `AGENT`.

@@ -1,18 +1,18 @@
 """Lean 4 problems: static lint (pure Python), Mathlib compile check, and automated admission baseline.
 
-Inside `problems/HEE-0042/`:
+Inside `problems/<name>/`, e.g. `problems/e-plus-pi-irrational/`:
 * `problem.lean` starts with an optional header comment (`formalizer: "@handle"`, `agent: "..."`) and defines
-  `def HEE_0042 : Prop := ...` (or `noncomputable def`). It contains no proofs.
-* `proof.lean` proves `theorem HEE_0042.proof : HEE_0042`.
-* `disproof.lean` proves `theorem HEE_0042.disproof : ¬ HEE_0042`.
+  `def HEE.e_plus_pi_irrational : Prop := ...` (or `noncomputable def`). It contains no proofs.
+* `proof.lean` proves `theorem HEE.e_plus_pi_irrational.proof : HEE.e_plus_pi_irrational`.
+* `disproof.lean` proves `theorem HEE.e_plus_pi_irrational.disproof : ¬ HEE.e_plus_pi_irrational`.
 
 The compile check never trusts the closing file to restate the problem: it splices `problem.lean` verbatim
-ahead of the submitted proof, checks `example : HEE_0042 := HEE_0042.proof`, and requires `#print axioms`
+ahead of the submitted proof, checks `example : HEE.<name> := HEE.<name>.proof`, and requires `#print axioms`
 to list nothing beyond `propext`, `Classical.choice` and `Quot.sound`.
 
 For new non-historical problems, `baseline_check` also runs standard Lean / Mathlib automation (`decide`,
-`norm_num`, `omega`, `linarith`, `positivity`, `ring`, `simp`, `aesop`, `exact?`) on both `HEE_0042` and
-`¬ HEE_0042` and rejects the problem if either direction is settled automatically.
+`norm_num`, `omega`, `linarith`, `positivity`, `ring`, `simp`, `aesop`, `exact?`) on both the statement and
+its negation and rejects the problem if either direction is settled automatically.
 """
 
 from __future__ import annotations
@@ -35,7 +35,8 @@ LEAN_PROJECT = Path(__file__).resolve().parent.parent / "lean"
 
 
 def lean_ident(problem_id: str) -> str:
-    return problem_id.replace("-", "_")
+    """`e-plus-pi-irrational` -> `HEE.e_plus_pi_irrational` (namespaced so it never clashes with Mathlib)."""
+    return "HEE." + problem_id.replace("-", "_")
 
 
 def strip_comments_and_strings(src: str) -> str:

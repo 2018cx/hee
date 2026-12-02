@@ -1,6 +1,6 @@
 """Python problem loader, static safety lint, JSON closing verification, and baseline local-search solver.
 
-Python problems (`problems/HEE-NNNN/problem.py`) cover programs and finite constructions. They are closed
+Python problems (`problems/<name>/problem.py`) cover programs and finite constructions. They are closed
 exclusively by a machine-checked JSON object (`counterexample.json` or `witness.json`).
 
 Note: the AST lint below keeps problem files small, pure and deterministic and blocks the obvious escape
@@ -42,7 +42,10 @@ FLOAT_MARGIN = 1e-9
 EVAL_TIMEOUT_S = 10.0
 MIN_PRECHECK_INPUTS = 10
 PRECHECK_SEED = 202612
-ID_RE = re.compile(r"^HEE-(\d{4})(-v[2-9]\d*)?$")
+# Problem folders are named after the problem itself: lowercase words joined by hyphens, e.g.
+# `collatz-conjecture` (a revision adds `-v2`). Unique names make concurrent pull requests merge cleanly.
+ID_RE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
+ID_MAX_LEN = 64
 HANDLE_RE = re.compile(r"@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
 TAGS = ("original", "classic")
@@ -311,8 +314,11 @@ def load_problem(
 
 
 def check_problem_id(problem_id: str) -> None:
-    if not ID_RE.match(problem_id):
-        raise ValueError(f"{problem_id}: IDs must look like HEE-0042 or HEE-0042-v2.")
+    if not ID_RE.match(problem_id) or not 3 <= len(problem_id) <= ID_MAX_LEN:
+        raise ValueError(
+            f"{problem_id}: name the folder after the problem, in lowercase words joined by hyphens "
+            f"(3-{ID_MAX_LEN} characters), e.g. collatz-conjecture or collatz-conjecture-v2."
+        )
 
 
 class _Normalize(ast.NodeTransformer):

@@ -1,9 +1,9 @@
-"""Unified folder layout (`problems/HEE-NNNN/`) behind one interface.
+"""Unified folder layout (`problems/<name>/`) behind one interface.
 
-Every problem lives in its own folder `problems/HEE-NNNN/`:
+Every problem lives in its own folder `problems/<name>/`, named after the problem:
 
 ```
-problems/HEE-0042/
+problems/collatz-conjecture/
 ├── README.md                              natural-language statement + YAML metadata (always present)
 ├── problem.lean | problem.py              formal statement (at most one; starts scoring once merged)
 └── proof.lean | disproof.lean | counterexample.json | witness.json   closing file (at most one)
@@ -60,7 +60,7 @@ def is_formal_file(name: str) -> bool:
 
 
 def folder_id_of_rel(rel_path: str) -> Optional[str]:
-    """`problems/HEE-0042/problem.lean` -> `HEE-0042`."""
+    """`problems/collatz-conjecture/problem.lean` -> `collatz-conjecture`."""
     parts = Path(rel_path).parts
     if len(parts) == 3 and parts[0] == "problems" and ID_RE.match(parts[1]):
         return parts[1]
@@ -142,7 +142,7 @@ def _bool(val: str) -> bool:
 
 
 def load_record(problem_dir: Path, include_formal: bool = True) -> Record:
-    """Load `problems/HEE-NNNN/` (accepts either the folder or a file inside it).
+    """Load `problems/<name>/` (accepts either the folder or a file inside it).
 
     Pass `include_formal=False` when evaluating a snapshot at an earlier timestamp before the formal file
     had landed on `main`.
