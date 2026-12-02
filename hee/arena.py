@@ -1,15 +1,15 @@
 """Scoring, benchmark stages, leaderboards, and benchmark export.
 
 * **Draft** (`README.md` only): unscored until someone adds `problem.lean` or `problem.py`.
-* **Original problem** (once formalized): +1 for every full 12 hours it stays open, which makes 10 on day 5;
-  after that it is worth 10, then 20 from day 10 and 50 from day 30, its maximum. Time runs from
+* **Original problem** (once formalized): +0.5 for every full 12 hours it stays open (1 point a day), which makes
+  10 on day 10; it stays worth 10 until day 30, and from day 30 it is worth 30, its maximum. Time runs from
   the merge of its formal statement into `main` to the merge of the first valid closing file. The proposer, the
   formalizer (if a different person) and the solver are each credited with those points.
 * **Stages.** An original problem open for `benchmark_days` (3 days) becomes a *candidate*. After one maintainer
   review (`accept` in `maintainers/decisions.json`) it is in the *benchmark* while open and in the *dataset* once
   solved.
-* **Difficulty tiers.** How long a problem survived: tier 1 from 3 days, tier 2 from 5, tier 3 from 10, tier 4
-  from 30 days (for an open problem, the tier it has reached so far).
+* **Difficulty tiers.** How long a problem survived: tier 1 from 3 days, tier 2 from 10, tier 3 from 30 days (for
+  an open problem, the tier it has reached so far).
 * **Classic problem** (known open problem): no time points and no stage; solving a formalized classic problem
   earns the points of its difficulty level (`20` or `50`).
 * Voided problems and self-closed problems (closed by their own proposer or formalizer) earn nothing.
@@ -47,7 +47,7 @@ def periods(hours: float, period_hours: float = 12.0) -> int:
 
 
 Steps = Tuple[Tuple[float, float], ...]
-DEFAULT_STEPS: Steps = ((5.0, 10.0), (10.0, 20.0), (30.0, 50.0))
+DEFAULT_STEPS: Steps = ((10.0, 10.0), (30.0, 30.0))
 
 
 def parse_steps(raw: Any) -> Steps:
@@ -59,8 +59,8 @@ def parse_steps(raw: Any) -> Steps:
     return tuple(sorted(out))
 
 
-def score_hours(hours: float, per_period: float = 1.0, period_hours: float = 12.0, steps: Steps = DEFAULT_STEPS) -> float:
-    """+1 per full 12 hours up to the first step; then exactly `p` points from day `d` of each step `(d, p)`."""
+def score_hours(hours: float, per_period: float = 0.5, period_hours: float = 12.0, steps: Steps = DEFAULT_STEPS) -> float:
+    """+0.5 per full 12 hours up to the first step; then exactly `p` points from day `d` of each step `(d, p)`."""
     days = hours / 24.0
     reached = [pts for day, pts in steps if days >= day]
     if reached:

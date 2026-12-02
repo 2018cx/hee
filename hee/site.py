@@ -329,7 +329,7 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
     <div class="steps">
       <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span><span class="step-n">01</span></div><h3>Propose</h3><p>State a conjecture in Lean, or a program or construction claim in Python.</p></div>
       <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></span><span class="step-n">02</span></div><h3>Admit</h3><p>It must compile, be new, and survive automated tactics and search. Admission is automatic.</p></div>
-      <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="step-n">03</span></div><h3>Survive</h3><span class="big">10 · 20 · 50</span><p>points at days 5, 10 and 30 (one every 12 hours before that) while no one can settle it. After 3 days, one review admits it to the benchmark.</p></div>
+      <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="step-n">03</span></div><h3>Survive</h3><span class="big">10 · 30</span><p>points at days 10 and 30 (one a day before that) while no one can settle it. After 3 days, one review admits it to the benchmark.</p></div>
       <div class="step"><div class="step-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></span><span class="step-n">04</span></div><h3>Close</h3><p>A machine-checked proof, disproof or counterexample earns its points. Reviewed problems join the dataset.</p></div>
     </div>
     <div class="draft-note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span><b>Only have an idea?</b> Submit it as a plain-text draft. Whoever formalizes it is credited alongside you. Each person may add up to 5 problems a week.</span></div>
@@ -374,7 +374,7 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
       <div>
         <div class="kicker">Leaderboard</div>
         <h2>Proposers vs. solvers</h2>
-        <div class="section-desc">A problem earns 1 point every 12 hours until it is worth 10 on day 5, then 20 from day 10 and 50 from day 30, its maximum. Its proposer, formalizer and solver are each credited with its points. Classic problems: __LEVELS__ by level.</div>
+        <div class="section-desc">A problem earns 1 point a day until it is worth 10 on day 10, and 30 from day 30, its maximum. Its proposer, formalizer and solver are each credited with its points. Classic problems: __LEVELS__ by level.</div>
       </div>
       <div class="tabs" id="boardtabs"></div>
     </div>
@@ -444,7 +444,7 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
 
   <section class="cta-band">
     <h2>The board starts empty.</h2>
-    <p>Pose the first problem no model can solve; it earns a point every 12 hours, and up to 50, while it stands.</p>
+    <p>Pose the first problem no model can solve; it earns a point a day, and up to 30, while it stands.</p>
     <div class="cta-row">
       <a class="btn btn-primary" href="docs/">Get started <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       <a class="btn" href="__REPO__" target="_blank" rel="noopener">View on GitHub</a>
@@ -686,7 +686,7 @@ function emptyState() {
     if (state.tag === "classic") return `<div class="empty"><strong>No open classic problems</strong>Formalize a classic draft or add one in Lean.<br><a class="link" href="#contribute">Contribute →</a></div>`;
     if (state.tag === "benchmark") return `<div class="empty"><strong>No benchmark problems yet</strong>An original problem that stays open for ${S.benchmark_days} days is reviewed once and enters the benchmark.</div>`;
     if (state.tag === "candidate") return `<div class="empty"><strong>No candidates right now</strong>Problems become candidates after ${S.benchmark_days} days open.</div>`;
-    return `<div class="empty"><strong>No open original problems yet. The board is yours.</strong>Propose or formalize the first one; it earns a point every 12 hours for 5 days, then 20 and 50 if it keeps standing.<br><a class="link" href="#contribute">Propose a problem →</a></div>`;
+    return `<div class="empty"><strong>No open original problems yet. The board is yours.</strong>Propose or formalize the first one; it earns a point a day for 10 days, and 30 if it stands for 30 days.<br><a class="link" href="#contribute">Propose a problem →</a></div>`;
   }
   if (state.tab === "draft") return `<div class="empty"><strong>No unformalized drafts</strong>Drop a problem idea as <code>README.md</code>, or formalize an open draft.</div>`;
   if (state.tab === "closed") return `<div class="empty"><strong>Nothing closed yet${tagged ? " in " + state.tag : ""}</strong>Proved and disproved problems show up here.</div>`;
@@ -799,7 +799,7 @@ function renderBoards() {
   if (state.board === "people") {
     const o = liveBoards();
     html = vsLine(o) + `<div class="boards">`
-      + board("Proposers & formalizers", `1 pt per ${S.period_hours} h, then ${STEPS.map((s) => s[1]).join(" · ")} at days ${STEPS.map((s) => s[0]).join(", ")}`, boardTable("op", o.proposers, proposerStats, "pts", "<strong>No points yet</strong>Propose or formalize the first original problem and take the top spot."))
+      + board("Proposers & formalizers", `1 pt a day, then ${STEPS.map((s) => s[1]).join(" · ")} at days ${STEPS.map((s) => s[0]).join(", ")}`, boardTable("op", o.proposers, proposerStats, "pts", "<strong>No points yet</strong>Propose or formalize the first original problem and take the top spot."))
       + board("Solvers", "the points of what you close", boardTable("os", o.solvers, solverStats, "pts", "<strong>No points yet</strong>Close an open problem to get on the board."))
       + `</div>`;
   } else {
