@@ -15,7 +15,7 @@ DOC_PAGES: Tuple[Tuple[str, str, str], ...] = (
     ("scoring.md", "scoring.html", "Scoring"),
     ("review.md", "review.html", "Admission & Challenges"),
     ("agents.md", "agents.html", "CLI & Primitives"),
-    ("evaluation.md", "evaluation.html", "Benchmark Export"),
+    ("evaluation.md", "evaluation.html", "Evaluating a Model"),
 )
 
 MD_TO_HTML: Dict[str, str] = {src: ("./" if out == "index.html" else out) for src, out, _ in DOC_PAGES}

@@ -34,6 +34,8 @@ hee check e-plus-pi-irrational proof.lean --lean     # verify a Lean proof or Py
 hee run my-conjecture --steps 20000           # run Python baseline local-search solver
 hee review --base origin/main --author u # run pull-request referee locally
 hee export --after 2026-06-01 --out dir  # export the reviewed benchmark and dataset after a cutoff
+hee eval --release dir --answers a.jsonl --lean   # grade a model's answers with the verifiers
+hee verify dir/problems/<name> proof.lean --lean  # grade one answer against one problem
 hee site --out _site                     # build static website
 ```
 

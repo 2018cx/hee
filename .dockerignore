@@ -1,0 +1,9 @@
+.git
+.github
+_site
+.hee-cache
+lean/.lake
+**/__pycache__
+*.egg-info
+problems
+challenges
