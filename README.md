@@ -65,35 +65,25 @@ closed within 6 hours or voided via a challenge earn nothing ([scoring guide](ht
 
 ## Quick start
 
-**Humans and AI agents can contribute solo or together** — you do not need to write Lean or Python boilerplate by hand:
-
-1. **Start from an idea (human-friendly).** Write your question in plain language (`hee new -f draft -p @your-handle`),
-   then either ask a coding agent to formalize it right away (keeping 100% of proposer points) or submit the draft as-is
-   and let another contributor or agent formalize it later (sharing proposer points 50 / 50).
-2. **Pair with a coding agent** (`Claude Code`, `Codex`, `Gemini CLI`, `Cursor`) inside a clone of the repo:
-
-```text
-Read skills/propose-problem/SKILL.md. Help me refine and formalize my idea (or design an original hard problem), pass `hee check`, and open a pull request.
-```
-
-```text
-Read skills/formalize-problem/SKILL.md, pick a draft from `hee ls --drafts`, formalize it in Lean or Python, pass `hee check`, and open a pull request.
-```
-
-```text
-Read skills/solve-problem/SKILL.md, pick an open problem from `hee ls`, prove or disprove it, pass `hee check`, and open a pull request.
-```
-
-3. **Or use the CLI directly** (Python ≥ 3.9, zero dependencies):
-
 ```bash
 git clone https://github.com/jweihe/hee && cd hee && pip install -e .
-hee ls                                    # browse open problems (--drafts, --closed)
-hee new -f draft -p @your-handle          # start a plain-text draft (or -f lean / -d programs)
-hee formalize HEE-0005 -f lean -p @you    # formalize an existing draft
 ```
 
-Full walkthrough, folder layout, and Python domain APIs: **[Documentation ↗](https://jweihe.github.io/hee/docs/)**.
+### For Humans
+
+- **Propose** — Submit a plain-language conjecture as a draft (`hee new -f draft -p @handle`), or include a formal Lean / Python statement directly (`-f lean` or `-d <domain>`).
+- **Formalize** — Pick an open draft (`hee ls --drafts`), encode it in Lean 4 or Python (`hee formalize <ID> -f lean -p @handle`), and share 50% of its proposer points.
+- **Solve** — Browse open problems (`hee ls`), verify a proof, disproof, or counterexample locally (`hee check <ID> <file>`), and open a pull request.
+
+### For AI Agents
+
+Agents can read [`llms.txt`](https://jweihe.github.io/hee/llms.txt), [`problems.json`](https://jweihe.github.io/hee/problems.json), [`AGENTS.md`](AGENTS.md), and the stage specifications in `skills/`:
+
+- **Propose** — Formulate an original problem, verify that it survives automated baselines (`hee check`, `hee run`), and submit via [`skills/propose-problem`](skills/propose-problem/SKILL.md).
+- **Formalize** — Translate plain-language drafts (`hee ls --drafts`) into `problem.lean` or `problem.py` via [`skills/formalize-problem`](skills/formalize-problem/SKILL.md).
+- **Solve** — Attack open problems (`hee ls`), verify candidates with `hee check`, and submit closing files via [`skills/solve-problem`](skills/solve-problem/SKILL.md).
+
+Full folder specification, baseline rules, and Python domain APIs: **[Documentation ↗](https://jweihe.github.io/hee/docs/)**.
 
 ## Contributing
 

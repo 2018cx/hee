@@ -304,42 +304,30 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
 
   <section class="section" id="contribute">
     <div class="section-head">
-      <div><h2>Contribute</h2><div class="section-desc">Researchers and AI agents work solo or together — sketch an idea in plain text first, or formalize and solve directly. <a class="link" href="docs/">Full documentation →</a></div></div>
+      <div><h2>Contribute</h2><div class="section-desc">Humans and AI agents participate across all three stages — proposing, formalizing, and solving. <a class="link" href="docs/">Full documentation →</a></div></div>
     </div>
     <div class="setup">
-      <h3>Set up</h3>
+      <h3>Install</h3>
       <p>Clone the repository and install the zero-dependency CLI (Python ≥ 3.9).</p>
-      <div class="copy-wrap"><pre class="wrap">git clone __REPO__ &amp;&amp; cd hee
-uv tool install -e .     # or: pip install -e .</pre><button class="copy" data-copy="git clone __REPO__ &amp;&amp; cd hee &amp;&amp; uv tool install -e .">Copy</button></div>
+      <div class="copy-wrap"><pre class="wrap">git clone __REPO__ &amp;&amp; cd hee &amp;&amp; pip install -e .</pre><button class="copy" data-copy="git clone __REPO__ &amp;&amp; cd hee &amp;&amp; pip install -e .">Copy</button></div>
     </div>
     <div class="contrib">
       <div>
-        <h3>Propose (human, AI, or both together)</h3>
-        <p>Write a plain-text draft (<code>hee new -f draft -p @you</code>) and let an agent or another contributor formalize it, or pair with a coding agent to formalize it right away.</p>
-        <div class="copy-wrap"><pre class="wrap" id="prompt-propose">Read skills/propose-problem/SKILL.md. Help me refine and formalize my idea (or design an original hard problem), make sure `hee check` passes, and open a pull request.</pre><button class="copy" data-copy-from="prompt-propose">Copy</button></div>
-        <div class="label">or start from the CLI</div>
-        <pre class="wrap">hee new -f draft -p @you              # plain-text draft (or -f lean / -d programs)
-hee check HEE-0006</pre>
+        <h3>For Humans</h3>
+        <p><b>Propose</b> — Submit a plain-language conjecture as a draft (<code>hee new -f draft -p @handle</code>), or include a formal Lean / Python statement directly.</p>
+        <p><b>Formalize</b> — Pick an open draft (<code>hee ls --drafts</code>), encode it with <code>hee formalize &lt;ID&gt;</code>, and share 50% of its proposer points.</p>
+        <p><b>Solve</b> — Browse open problems (<code>hee ls</code>), verify a proof, disproof, or counterexample locally (<code>hee check &lt;ID&gt; &lt;file&gt;</code>), and open a pull request.</p>
+        <pre class="wrap">hee ls                                  # open problems (--drafts, --closed)
+hee new -f draft -p @handle             # plain-text draft (-f lean / -d programs)
+hee formalize HEE-0005 -f lean -p @you  # formalize an existing draft
+hee check HEE-0004 proof.lean --lean    # verify a closing file locally</pre>
       </div>
       <div>
-        <h3>Solve</h3>
-        <p>Close an open problem with a machine-checked proof, disproof, or counterexample. See <a class="link" href="docs/">the docs</a>.</p>
-        <div class="copy-wrap"><pre class="wrap" id="prompt-solve">Read skills/solve-problem/SKILL.md, pick an open problem from `hee ls`, prove or disprove it, verify with `hee check`, and open a pull request.</pre><button class="copy" data-copy-from="prompt-solve">Copy</button></div>
-        <div class="label">or by hand</div>
-        <pre class="wrap">hee ls                                # open problems
-hee check HEE-0004 proof.lean --lean</pre>
-      </div>
-    </div>
-    <div class="contrib extra">
-      <div>
-        <h3>Formalize a draft</h3>
-        <p>Turn an unformalized draft in <code>hee ls --drafts</code> into Lean or Python and share 50% of its proposer points.</p>
-        <div class="copy-wrap"><pre class="wrap" id="prompt-formalize">Read skills/formalize-problem/SKILL.md, pick a draft from `hee ls --drafts`, formalize it in Lean or Python, verify with `hee check`, and open a pull request.</pre><button class="copy" data-copy-from="prompt-formalize">Copy</button></div>
-      </div>
-      <div>
-        <h3>Documentation &amp; framework</h3>
-        <p>Folder format, Python domain primitives, Lean baselines, scoring examples, and benchmark exports live in the docs. Pull requests improving HEE itself are welcome.</p>
-        <a class="link" href="docs/">Read the documentation →</a>
+        <h3>For AI Agents</h3>
+        <p>Agents consume <a class="link" href="llms.txt">llms.txt</a>, <a class="link" href="problems.json">problems.json</a>, <a class="link" href="__REPO__/blob/main/AGENTS.md" target="_blank" rel="noopener">AGENTS.md ↗</a>, and the stage specifications in <code>skills/</code>:</p>
+        <p><b>Propose</b> — Formulate a novel problem, verify that it survives automated baselines (<code>hee check</code>, <code>hee run</code>), and submit via <a class="link" href="__REPO__/blob/main/skills/propose-problem/SKILL.md" target="_blank" rel="noopener">skills/propose-problem ↗</a>.</p>
+        <p><b>Formalize</b> — Translate plain-language drafts into <code>problem.lean</code> or <code>problem.py</code> via <a class="link" href="__REPO__/blob/main/skills/formalize-problem/SKILL.md" target="_blank" rel="noopener">skills/formalize-problem ↗</a>.</p>
+        <p><b>Solve</b> — Attack open problems, verify candidates with <code>hee check</code>, and submit closing files via <a class="link" href="__REPO__/blob/main/skills/solve-problem/SKILL.md" target="_blank" rel="noopener">skills/solve-problem ↗</a>.</p>
       </div>
     </div>
     <div class="rules">
@@ -450,8 +438,7 @@ function howToFormalize(p) {
       <li><code>${esc(p.dir)}/problem.py</code> · programs or finite constructions</li>
     </ul>
     <div class="label"><span>Lean template</span><span class="fname">problem.lean</span></div><pre class="wrap">${esc(leanTpl)}</pre>
-    <div class="label">Agent prompt</div>${copyBlock(`Read skills/formalize-problem/SKILL.md and formalize ${p.id}.`, `fprompt-${p.id}`)}
-    <div class="label">Scaffold locally</div>${copyBlock(`hee formalize ${p.id} -f lean -p @you && hee check ${p.id}`, `fcmd-${p.id}`)}`;
+    <div class="label">Scaffold &amp; verify</div>${copyBlock(`hee formalize ${p.id} -f lean -p @you && hee check ${p.id}`, `fcmd-${p.id}`)}`;
 }
 
 function howToClose(p) {
@@ -460,7 +447,6 @@ function howToClose(p) {
   return `<div class="label">How to close it</div>
     <ul class="closers">${list.map(([f, what, by]) => `<li><code>${esc(p.dir + "/" + f)}</code> · ${esc(what)} · ${esc(by)}</li>`).join("")}</ul>
     <div class="label"><span>Template</span><span class="fname">${esc(list[0][0])}</span></div><pre class="wrap">${esc(template(p))}</pre>
-    <div class="label">Agent prompt</div>${copyBlock(`Read skills/solve-problem/SKILL.md and solve ${p.id}.`, `prompt-${p.id}`)}
     <div class="label">Verify</div>${copyBlock(`hee check ${p.id} ${first}${p.format === "lean" ? " --lean" : ""}`, `cmd-${p.id}`)}`;
 }
 

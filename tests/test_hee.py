@@ -492,7 +492,8 @@ class RepositoryTests(unittest.TestCase):
                 doc_file = Path(out) / "docs" / page
                 self.assertTrue(doc_file.is_file(), page)
             idx = (Path(out) / "docs" / "index.html").read_text(encoding="utf-8")
-            self.assertIn("Human + AI collaboration", idx)
+            self.assertIn("For Humans", idx)
+            self.assertIn("For AI Agents", idx)
             self.assertIn('href="scoring.html"', idx)
             rev = (Path(out) / "docs" / "review.html").read_text(encoding="utf-8")
             self.assertIn('class="mermaid"', rev)
