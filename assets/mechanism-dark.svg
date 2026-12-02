@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 314" width="960" height="314" role="img" aria-label="Humanity's Endless Exam mechanism: Propose, Baseline CI, Open Exam (+1 pt per 6h), and Machine-Checked Close">
+  <defs>
+    <marker id="arr-d" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="#64748b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-blue-d" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="#60a5fa" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
+      .step { font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; fill: #8a8a93; }
+      .step-blue { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; fill: #60a5fa; }
+      .title { font-size: 15.5px; font-weight: 650; fill: #ececee; }
+      .metric { font-size: 25px; font-weight: 700; fill: #6ea3ff; letter-spacing: -0.02em; }
+      .sub { font-size: 12px; fill: #a1a1aa; }
+      .muted { font-size: 11.5px; fill: #8a8a93; }
+      .bold { font-size: 12px; font-weight: 600; fill: #ececee; }
+      .bold-blue { font-size: 12px; font-weight: 600; fill: #93c5fd; }
+      .pill-txt { font-size: 11.5px; font-weight: 500; fill: #e4e4e7; }
+      .pill-blue-txt { font-size: 11px; font-weight: 600; fill: #93c5fd; }
+    </style>
+  </defs>
+
+  <!-- Subtle dark canvas -->
+  <rect x="0.5" y="0.5" width="959" height="313" rx="14" fill="#0d1117" stroke="#21262d"/>
+
+  <!-- Column 1A: Direct Formal Proposal -->
+  <rect x="24" y="26" width="196" height="106" rx="10" fill="#161b22" stroke="#2d333b" stroke-width="1.2"/>
+  <text x="40" y="48" class="mono step">01 · PROPOSE</text>
+  <text x="40" y="72" class="sans title">Formal Statement</text>
+  <rect x="40" y="83" width="60" height="22" rx="5" fill="#1f2937" stroke="#374151"/>
+  <text x="70" y="98" text-anchor="middle" class="mono pill-txt">Lean 4</text>
+  <rect x="108" y="83" width="62" height="22" rx="5" fill="#1f2937" stroke="#374151"/>
+  <text x="139" y="98" text-anchor="middle" class="mono pill-txt">Python</text>
+  <text x="40" y="121" class="sans muted">Human or AI · 100% credit</text>
+
+  <!-- Column 1B: Plain-Text Draft (Claim Priority) -->
+  <rect x="24" y="148" width="196" height="94" rx="10" fill="#0d1117" stroke="#3b434f" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="40" y="169" class="mono step">DRAFT · CLAIM PRIORITY</text>
+  <text x="40" y="192" class="sans title">Plain-Text Idea</text>
+  <text x="40" y="212" class="sans sub">Translate later (human / AI)</text>
+  <text x="40" y="230" class="sans bold-blue">50 / 50 proposer split</text>
+
+  <!-- Arrows: Col 1 -> Col 2 -->
+  <path d="M 220 79 L 258 79" fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr-d)"/>
+  <path d="M 220 195 C 238 195, 240 168, 258 168" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-d)"/>
+
+  <!-- Column 2: Automated Baseline CI -->
+  <rect x="262" y="38" width="196" height="192" rx="10" fill="#161b22" stroke="#2d333b" stroke-width="1.2"/>
+  <text x="278" y="61" class="mono step">02 · AUTO-ADMIT</text>
+  <text x="278" y="86" class="sans title">Baseline CI</text>
+  <line x1="278" y1="99" x2="442" y2="99" stroke="#262c36"/>
+  <rect x="278" y="112" width="164" height="28" rx="6" fill="#0d1117" stroke="#2d333b"/>
+  <text x="290" y="130" class="sans pill-txt">Lean tactics &amp; exact?</text>
+  <rect x="278" y="148" width="164" height="28" rx="6" fill="#0d1117" stroke="#2d333b"/>
+  <text x="290" y="166" class="sans pill-txt">Python local search</text>
+  <text x="278" y="201" class="sans bold">Survives → Auto-merge</text>
+  <text x="278" y="218" class="sans muted">No routine human review</text>
+
+  <!-- Arrow: Col 2 -> Col 3 -->
+  <path d="M 458 134 L 496 134" fill="none" stroke="#60a5fa" stroke-width="1.7" marker-end="url(#arr-blue-d)"/>
+
+  <!-- Column 3: Open Exam (Focal Point) -->
+  <rect x="500" y="38" width="196" height="192" rx="10" fill="#111d34" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="516" y="61" class="mono step-blue">03 · OPEN EXAM</text>
+  <text x="516" y="96" class="sans metric">+1 pt / 6h</text>
+  <text x="516" y="116" class="sans sub">4 pts per day open</text>
+  <line x1="516" y1="130" x2="680" y2="130" stroke="#1e3a6d"/>
+  <text x="516" y="152" class="sans bold">Proposer side earns</text>
+  <text x="516" y="169" class="sans sub">100% or 50/50 w/ formalizer</text>
+  <rect x="516" y="185" width="164" height="26" rx="6" fill="#0d1629" stroke="#1e40af"/>
+  <text x="598" y="202" text-anchor="middle" class="sans pill-blue-txt">Classic: 20 / 50 / 150 pts</text>
+
+  <!-- Arrow: Col 3 -> Col 4 -->
+  <path d="M 696 134 L 734 134" fill="none" stroke="#60a5fa" stroke-width="1.7" marker-end="url(#arr-blue-d)"/>
+
+  <!-- Column 4: Machine-Checked Close -->
+  <rect x="738" y="38" width="198" height="192" rx="10" fill="#161b22" stroke="#2d333b" stroke-width="1.2"/>
+  <text x="754" y="61" class="mono step">04 · SOLVE &amp; CLOSE</text>
+  <text x="754" y="86" class="sans title">Machine Check</text>
+  <line x1="754" y1="99" x2="920" y2="99" stroke="#262c36"/>
+  <rect x="754" y="112" width="166" height="28" rx="6" fill="#0d1117" stroke="#2d333b"/>
+  <text x="766" y="130" class="sans pill-txt">Lean proof / disproof</text>
+  <rect x="754" y="148" width="166" height="28" rx="6" fill="#0d1117" stroke="#2d333b"/>
+  <text x="766" y="166" class="sans pill-txt">Python counterexample</text>
+  <text x="754" y="201" class="sans bold-blue">Solver earns full pts</text>
+  <text x="754" y="218" class="sans muted">Human or AI · Auto-merge</text>
+
+  <!-- Endless frontier return loop -->
+  <path d="M 837 230 L 837 272 Q 837 284 825 284 L 134 284 Q 122 284 122 272 L 122 246" fill="none" stroke="#3b434f" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arr-d)"/>
+  <rect x="302" y="271" width="356" height="26" rx="13" fill="#161b22" stroke="#2d333b"/>
+  <text x="480" y="288" text-anchor="middle" class="sans muted">Solved problems leave the open exam  →  frontier keeps rising</text>
+</svg>

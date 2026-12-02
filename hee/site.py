@@ -104,11 +104,8 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   @media (max-width: 860px) { .why-grid { grid-template-columns: 1fr; gap: 18px; } }
   .why-grid h3 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
   .why-grid p { font-size: 13.5px; color: var(--muted); }
-  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 20px 0; border-top: 1px solid var(--border); }
-  @media (max-width: 760px) { .steps { grid-template-columns: 1fr; gap: 12px; } }
-  .step-title { font-weight: 600; font-size: 13.5px; margin-bottom: 2px; }
-  .step-title .mono { color: var(--faint); font-weight: 500; margin-right: 6px; }
-  .step-desc { font-size: 13px; color: var(--subtle); }
+  .mechanism { margin: 4px 0 22px; }
+  .mechanism img { width: 100%; height: auto; display: block; border-radius: 12px; }
   .stats { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; color: var(--subtle); padding: 12px 0 0; border-top: 1px solid var(--border); }
   .stats b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 
@@ -257,10 +254,11 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
       <a class="text-link" href="docs/">Read the docs →</a>
     </div>
   </section>
-  <div class="steps">
-    <div><div class="step-title"><span class="mono">1</span>Propose</div><div class="step-desc">Write a plain-text draft, or pair with an AI agent to submit a formalized problem right away.</div></div>
-    <div><div class="step-title"><span class="mono">2</span>Formalize &amp; Survive</div><div class="step-desc">Once formalized and past automated baselines, +1 pt every 6 h open (+4/day; split 50/50 if formalized by someone else).</div></div>
-    <div><div class="step-title"><span class="mono">3</span>Close</div><div class="step-desc">A machine-checked proof, disproof, or counterexample closes it automatically and earns the accumulated points.</div></div>
+  <div class="mechanism">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/mechanism-dark.svg" />
+      <img src="assets/mechanism-light.svg" alt="HEE mechanism: Propose -> Baseline CI -> Open Exam (+1 pt / 6h) -> Machine-Checked Close" />
+    </picture>
   </div>
   <div class="stats" id="stats"></div>
 
@@ -850,6 +848,12 @@ def build_static_site(repo_root: Path, out_dir: Path, as_of: Optional[str] = Non
     }
     (out_dir / "problems.json").write_text(json.dumps(api, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     (out_dir / "llms.txt").write_text(_llms_txt(snap, problems, scoring), encoding="utf-8")
+    assets_src = repo_root / "assets"
+    if assets_src.is_dir():
+        assets_dst = out_dir / "assets"
+        if assets_dst.exists():
+            shutil.rmtree(assets_dst)
+        shutil.copytree(assets_src, assets_dst)
     build_docs_site(repo_root, out_dir, REPO_URL)
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
     if cname:
