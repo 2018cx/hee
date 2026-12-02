@@ -1,39 +1,62 @@
 # Scoring
 
-HEE uses one scoring rule built around **formalized original problems**, updated on a 6-hour cadence.
+Points belong to a problem. A formalized original problem gains **+1 point for every full 12 hours it stays
+open** (2 points a day), and everyone who made it is credited with that number.
 
-| Problem | Proposer / Formalizer | Solver (proof or disproof) |
+| Problem | Proposer and formalizer | Solver |
 | --- | --- | --- |
-| **Original** | **+1 point every 6 hours open** (+4 per day); **split 50 / 50** if draft author and formalizer differ | the full accumulated points |
-| **Classic** *(known open problem)* | 0 | 20, 50 or 150 points, by difficulty level |
+| **Original** | the problem's points, +1 per 12 hours open | the problem's points when closed |
+| **Classic** *(known open problem)* | 0 | 20, 50 or 150 by difficulty level |
 
-- **Plain-text drafts & 50/50 split.** You can submit a problem in plain text (`README.md` only) to claim priority
-  without writing Lean or Python. Drafts accrue no points on their own; once you or another contributor adds
-  `problem.lean` or `problem.py`, the scoring clock starts, and if a second contributor formalized it, proposer credit
-  is **split 50 / 50**.
 - **Clock.** Starts when `problem.lean` or `problem.py` is merged into `main` and stops when the first valid closing
-  pull request is opened. All timestamps come from git and GitHub, never from file contents.
-- **Trivial filter.** Any problem closed within 6 hours earns 0 points.
-- **Both outcomes count.** Proposer and formalizer keep their points whether the statement is later proved or
-  disproved, rewarding genuinely hard open claims rather than one-sided traps.
-- **Void & self-close.** A voided problem earns 0 for everyone, and closing a problem you proposed or formalized
-  earns 0. Historical archive entries (`historical: true`) are unscored.
+  file is merged. Times are git merge times, the same on the command line and on the website; nothing typed into a
+  file counts. A problem closed within 12 hours is worth 0.
+- **Drafts.** A plain-text `README.md` claims an idea but earns nothing until someone formalizes it. If the
+  formalizer is another person, both the author and the formalizer are credited with the problem's points.
+- **Both outcomes count.** The proposer keeps the points whether the statement is later proved or disproved.
+- **Void and self-close.** A voided problem earns 0 for everyone, and so does a problem closed by its own proposer
+  or formalizer. Historical archive entries (`historical: true`) are unscored.
+
+## Weekly limit
+
+Each person may add at most **5 new problems in any 7 days**, drafts included. A draft and its later formalization
+are the same problem, and formalizing someone else's draft does not count against your limit. Duplicates and
+trivial variants are merged into the earlier problem or voided.
+
+## Benchmark and dataset
+
+| Stage | When |
+| --- | --- |
+| **Candidate** | an original problem has stayed open for 3 days (6 points) |
+| **Benchmark** | a maintainer has reviewed the candidate once and accepted it; the problem is still open |
+| **Dataset** | an accepted problem has been solved, with its machine-checked solution |
+
+The review checks four things: the statement means something, the formal file says what the README says, the
+closing rule is sound, and the problem is original. It may include an attempt by frontier models. The reviewer is
+named on the problem page. A problem solved before reaching 3 days keeps its points but does not enter the dataset.
+
+## Credits
+
+Each problem page lists its proposer, formalizer, first solver, reviewer and points. Credits can be withdrawn by a
+public ruling in `maintainers/decisions.json` (for example, a known result or a sock-puppet solution), with the
+reason stated.
 
 ## Classic difficulty levels
 
-Known open problems from the literature (`tag: classic`) earn nothing when added or formalized; solving a
-formalized classic problem awards points by its standing in the literature (confirmed by a maintainer):
+Known open problems from the literature (`tag: classic`) earn nothing when added or formalized and never enter
+the benchmark; solving a formalized classic problem awards points by its standing (confirmed by a maintainer):
 
 | Level | Points | Criterion | Examples |
 | --- | --- | --- | --- |
 | 1 · open question | 20 | Posed as open in a paper, thesis, OEIS entry, MathOverflow, or unprized Erdős problem | a question at the end of a paper; an OEIS conjecture |
 | 2 · recognized problem | 50 | Well known in its field, open 20+ years, or carrying a prize | Erdős–Straus conjecture; union-closed sets; lonely runner |
-| 3 · world-famous problem | 150 | Known far beyond its field and attacked for decades | Collatz conjecture; twin primes; Goldbach; irrationality of `e + π` |
+| 3 · world-famous problem | 150 | Known far beyond its field and attacked for decades | Collatz conjecture; twin primes; irrationality of `e + π` |
 
 ## Examples
 
-- Alice submits `my-conjecture/README.md` (draft). Ten days later Bob adds `my-conjecture/problem.lean` (clock starts). Ten
-  days after Bob's formalization (40 six-hour periods = **40** pts), Carol submits `proof.lean`: Alice earns **20**,
-  Bob earns **20**, Carol earns **40**.
-- If Alice submitted `README.md` + `problem.lean` herself and Carol solved it after 10 days: Alice **40**, Carol **40**.
-- Dave proves `my-conjecture` was already a published 1998 theorem via a Challenge issue: voided, **0** for everyone.
+- Alice submits `my-conjecture/README.md` as a draft. Bob adds `problem.lean` ten days later, which starts the
+  clock. Six days after that Carol merges `proof.lean`: the problem is worth **12** points, credited to Alice, Bob
+  and Carol alike. It became a candidate on day 3; if a maintainer accepted it, it is now in the dataset.
+- Dave submits a problem with `problem.py` that is disproved by a counterexample after 30 hours: **2** points for
+  Dave and the solver, and no benchmark stage.
+- Erin shows that `my-conjecture` restates a 1998 theorem: the problem is voided and earns **0** for everyone.

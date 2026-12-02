@@ -5,7 +5,7 @@ Every problem lives in its own folder `problems/<name>/`, named after the proble
 ```
 problems/collatz-conjecture/
 ├── README.md                              natural-language statement + YAML metadata (always present)
-├── problem.lean | problem.py              formal statement (at most one; starts scoring once merged)
+├── problem.lean | problem.py              formal statement (starts scoring once merged)
 └── proof.lean | disproof.lean | counterexample.json | witness.json   closing file (at most one)
 ```
 
@@ -14,6 +14,8 @@ problems/collatz-conjecture/
   both verified by Lean 4 + Mathlib.
 * With `problem.py` (programs and finite constructions), it can be closed by `counterexample.json` (`disproved`,
   for default `CLAIM = "forall"`) or `witness.json` (`proved`, for `CLAIM = "exists"`), verified by Python.
+  A Python problem may also carry `problem.lean`, a Lean restatement of the same claim; then `proof.lean` or
+  `disproof.lean` closes it too, so a true `forall` claim can be proved.
 * Written prose proofs are not accepted.
 """
 
@@ -92,6 +94,11 @@ class Record:
     readme_text: str
     formal_text: str
     py: Optional[Problem] = None
+    lean_text: str = ""  # problem.lean: the statement itself, or a Lean restatement of a Python problem
+
+    @property
+    def has_lean(self) -> bool:
+        return bool(self.lean_text)
 
     @property
     def path(self) -> Path:
@@ -127,11 +134,12 @@ class Record:
         return self.formal_path is None
 
     def allowed_closers(self) -> Dict[str, str]:
-        if self.fmt == "lean":
-            return {"proof.lean": "proved", "disproof.lean": "disproved"}
+        out: Dict[str, str] = {}
         if self.fmt == "python":
-            return {"witness.json": "proved"} if self.claim == "exists" else {"counterexample.json": "disproved"}
-        return {}
+            out = {"witness.json": "proved"} if self.claim == "exists" else {"counterexample.json": "disproved"}
+        if self.has_lean:
+            out.update({"proof.lean": "proved", "disproof.lean": "disproved"})
+        return out
 
     def closing_files(self) -> List[Path]:
         return [self.dir / name for name in CLOSER_FILES if (self.dir / name).is_file()]
@@ -174,8 +182,6 @@ def load_record(problem_dir: Path, include_formal: bool = True) -> Record:
     field_name = raw.get("field", "")
 
     present_formals = [pdir / f for f in FORMAL_FILES if (pdir / f).is_file()] if include_formal else []
-    if len(present_formals) > 1:
-        raise ValueError(f"{pid}: cannot have both problem.lean and problem.py in the same folder.")
 
     if not present_formals:
         return Record(
@@ -184,8 +190,11 @@ def load_record(problem_dir: Path, include_formal: bool = True) -> Record:
             formalizer="", formalizer_agent="", meta=meta, readme_text=readme_text, formal_text="",
         )
 
-    fpath = present_formals[0]
+    # `problem.py` is the primary statement when both exist; `problem.lean` is then its Lean restatement.
+    fpath = present_formals[-1]
     ftext = fpath.read_text(encoding="utf-8")
+    lean_path = pdir / "problem.lean"
+    lean_text = lean_path.read_text(encoding="utf-8") if include_formal and lean_path.is_file() else ""
     if fpath.name == "problem.lean":
         fmeta = lean.parse_header(ftext)
         formalizer = fmeta.get("formalizer") or fmeta.get("proposer") or proposer
@@ -195,6 +204,7 @@ def load_record(problem_dir: Path, include_formal: bool = True) -> Record:
             id=pid, dir=pdir, readme_path=readme, formal_path=fpath, fmt="lean", area="lean",
             field_name=field_name, statement=statement, proposer=proposer, proposer_agent=proposer_agent,
             formalizer=formalizer, formalizer_agent=fagent, meta=meta, readme_text=readme_text, formal_text=ftext,
+            lean_text=lean_text,
         )
 
     prob = load_problem(
@@ -206,7 +216,7 @@ def load_record(problem_dir: Path, include_formal: bool = True) -> Record:
         id=pid, dir=pdir, readme_path=readme, formal_path=fpath, fmt="python", area=prob.domain_spec.name,
         field_name=field_name, statement=statement, proposer=proposer, proposer_agent=proposer_agent,
         formalizer=prob.formalizer, formalizer_agent=fagent, meta=meta, readme_text=readme_text,
-        formal_text=ftext, py=prob,
+        formal_text=ftext, py=prob, lean_text=lean_text,
     )
 
 
@@ -232,6 +242,9 @@ def validate_record(problem_dir: Path) -> Dict[str, Any]:
             default_formalizer=rec.proposer, historical_override=rec.historical,
         )
         rep.update(format="python", proposer=rec.proposer, tag=rec.tag)
+        if rec.has_lean:
+            lean.lint_problem(rec.lean_text, rec.id, f"{rec.id}/problem.lean")
+            rep["lean_restatement"] = True
         return rep
     return {"problem_id": rec.id, "format": "draft", "domain": "draft", "proposer": rec.proposer, "tag": rec.tag}
 
@@ -255,7 +268,7 @@ def read_closer(rec: Record, path: Path, run_lean: bool = False) -> Dict[str, An
     raw = lean.parse_header(src)
     lean.lint_closing(src, rec.id, outcome, f"{rec.id}/{path.name}")
     if run_lean:
-        info["lean"] = lean.compile_check(rec.formal_text, src, rec.id, outcome)
+        info["lean"] = lean.compile_check(rec.lean_text, src, rec.id, outcome)
     solver = raw.get("solver") or raw.get("prover", "")
     check_handle(solver, "solver", f"{rec.id}/{path.name}", rec.historical)
     info.update(solver=solver, agent=raw.get("agent", ""), method=raw.get("method", ""), body=src.strip())

@@ -11,6 +11,7 @@ import sys
 from typing import Any, Dict, List, Optional
 
 from hee.arena import export_benchmark_release, load_arena_snapshot
+from hee.config import is_maintainer, load_config
 from hee.formats import (
     ALLOWED_PROBLEM_FILES,
     CLOSER_FILES,
@@ -98,7 +99,7 @@ def _resolve_dir(repo_root: Path, spec: str) -> Path:
 def _label(item: Dict[str, Any]) -> str:
     if item.get("void"):
         return "void"
-    return item["status"]
+    return item.get("stage") or item["status"]
 
 
 def _pts(item: Dict[str, Any]) -> str:
@@ -118,6 +119,10 @@ def cmd_ls(args: argparse.Namespace) -> int:
         rows, label = [r for r in rows if not r["historical"] and r["status"] == "draft" and not r.get("void")], "Draft"
     elif args.closed:
         rows, label = [r for r in rows if not r["historical"] and r["status"] in ("proved", "disproved")], "Closed"
+    elif args.candidates:
+        rows, label = [r for r in rows if r.get("stage") == "candidate"], "Candidate"
+    elif args.benchmark:
+        rows, label = [r for r in rows if r.get("stage") in ("benchmark", "dataset")], "Benchmark & dataset"
     elif args.all:
         label = "All"
     else:
@@ -153,9 +158,12 @@ def _board(title: str, rows: List[Dict[str, Any]], cols: List[str], top: int) ->
 
 def cmd_scores(args: argparse.Namespace) -> int:
     snap = load_arena_snapshot(_find_repo_root(), as_of=args.as_of)
-    print("Points: +1 every 6 hours (+4/day) while a formalized original problem stays open (split 50/50 if formalized by someone else);")
-    print("solving a formalized classic problem earns the points of its level (20 / 50 / 150).\n")
-    _board("Proposers & formalizers", snap["proposers"], ["open", "closed", "formalized"], args.top)
+    cfg = load_config(_find_repo_root())
+    levels = " / ".join(f"{v:g}" for v in cfg["classic_points"].values())
+    print(f"Points: +{cfg['points_per_period']:g} for every {cfg['period_hours']:g} hours a formalized original problem stays open,")
+    print("credited to its proposer, its formalizer and the solver who closes it;")
+    print(f"solving a formalized classic problem earns the points of its level ({levels}).\n")
+    _board("Proposers & formalizers", snap["proposers"], ["open", "closed", "formalized", "benchmark"], args.top)
     _board("Solvers", snap["solvers"], ["disproofs", "proofs", "classic"], args.top)
     _board("Models (challenger bot)", snap["models"], ["solved", "classic", "rounds", "survived"], args.top)
     t = snap["totals"]
@@ -298,12 +306,12 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(f"PASS: well-formed {info['kind']} by {info['solver']}" + (" (compiled with Lean)" if args.lean else ""))
         return 0
     rep = validate_record(pdir)
-    if args.lean and rec.fmt == "lean":
+    if args.lean and rec.has_lean:
         from hee import lean
 
-        lean.compile_problem(rec.formal_text, rec.id)
-        if not rec.historical:
-            lean.baseline_check(rec.formal_text, rec.id)
+        lean.compile_problem(rec.lean_text, rec.id)
+        if not rec.historical and rec.fmt == "lean":
+            lean.baseline_check(rec.lean_text, rec.id)
         rep["lean_compiled"] = True
     print(json.dumps(rep, indent=2, ensure_ascii=False))
     return 0
@@ -397,10 +405,10 @@ def cmd_lean_check(args: argparse.Namespace) -> int:
                 info = read_closer(rec, path, run_lean=True)
                 print(f"[PASS] {rel}: proof compiles, axioms {info['lean']['axioms']}")
             else:
-                lean.compile_problem(rec.formal_text, rec.id)
+                lean.compile_problem(rec.lean_text, rec.id)
                 msg = "statement elaborates"
-                if args.baseline and not rec.historical and not rec.closing_files():
-                    lean.baseline_check(rec.formal_text, rec.id)
+                if args.baseline and rec.fmt == "lean" and not rec.historical and not rec.closing_files():
+                    lean.baseline_check(rec.lean_text, rec.id)
                     msg += ", survived Lean baseline"
                 print(f"[PASS] {rel}: {msg}")
         except Exception as exc:  # noqa: BLE001
@@ -431,21 +439,39 @@ def cmd_challenge(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_void(args: argparse.Namespace) -> int:
+def _record_decision(root: Path, row: Dict[str, Any]) -> Path:
     from datetime import datetime, timezone
 
-    root = _find_repo_root()
-    pdir = _resolve_dir(root, args.problem_id)
     path = root / "maintainers" / "decisions.json"
     data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"decisions": []}
-    row = {
-        "id": pdir.name, "action": "void", "reason": args.reason,
-        "reporter": args.reporter, "ref": args.ref, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-    }
+    row = {**row, "date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     data.setdefault("decisions", []).append(row)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
+
+
+def cmd_void(args: argparse.Namespace) -> int:
+    root = _find_repo_root()
+    pdir = _resolve_dir(root, args.problem_id)
+    path = _record_decision(root, {
+        "id": pdir.name, "action": "void", "reason": args.reason, "reporter": args.reporter, "ref": args.ref,
+    })
     print(f"Recorded void for {pdir.name} in {path.relative_to(root)}. Commit and push it to apply.")
+    return 0
+
+
+def cmd_accept(args: argparse.Namespace) -> int:
+    root = _find_repo_root()
+    pdir = _resolve_dir(root, args.problem_id)
+    item = next((p for p in load_arena_snapshot(root)["problems"] if p["id"] == pdir.name), None)
+    if not item or item.get("stage") != "candidate":
+        stage = (item or {}).get("stage") or (item or {}).get("status", "missing")
+        raise SystemExit(f"hee: {pdir.name} is not a benchmark candidate (now: {stage}).")
+    if not is_maintainer(load_config(root), args.reviewer):
+        raise SystemExit(f"hee: {args.reviewer} is not listed in hee.json maintainers.")
+    path = _record_decision(root, {"id": pdir.name, "action": "accept", "reviewer": args.reviewer, "note": args.note})
+    print(f"Recorded acceptance of {pdir.name} in {path.relative_to(root)}. Commit and push it to apply.")
     return 0
 
 
@@ -457,6 +483,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     group = p.add_mutually_exclusive_group()
     group.add_argument("--drafts", action="store_true", help="Unformalized drafts waiting for problem.lean or problem.py")
     group.add_argument("--closed", "--solved", action="store_true", help="Problems closed by a proof or disproof")
+    group.add_argument("--candidates", action="store_true", help="Problems awaiting the benchmark review")
+    group.add_argument("--benchmark", action="store_true", help="Reviewed problems (open benchmark and solved dataset)")
     group.add_argument("--archive", action="store_true", help="Unscored historical problems")
     group.add_argument("--all", action="store_true")
     p.add_argument("-t", "--tag", choices=["original", "classic"])
@@ -508,7 +536,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--exec", dest="exec_agent", action="store_true", help="Launch the agent CLI")
     p.set_defaults(func=cmd_run)
 
-    p = sub.add_parser("export", help="Export a contamination-filtered benchmark split")
+    p = sub.add_parser("export", help="Export the reviewed open benchmark and solved dataset after a cutoff")
     p.add_argument("--after", required=True, help="Model knowledge cutoff (exclusive), e.g. 2026-06-01")
     p.add_argument("--as-of", help="Snapshot time (default: now)")
     p.add_argument("--out", required=True, help="Output directory")
@@ -539,6 +567,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--budget", type=int, default=None, help="Most model calls in this run")
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(func=cmd_challenge)
+
+    p = sub.add_parser("accept", help="Maintainers: accept a reviewed candidate into the benchmark")
+    p.add_argument("problem_id")
+    p.add_argument("--reviewer", required=True, help="Your maintainer handle (signs the review)")
+    p.add_argument("--note", default="", help="One line on what was checked")
+    p.set_defaults(func=cmd_accept)
 
     p = sub.add_parser("void", help="Maintainers: void a problem (recorded in maintainers/decisions.json)")
     p.add_argument("problem_id")

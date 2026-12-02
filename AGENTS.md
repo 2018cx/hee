@@ -25,7 +25,7 @@ hee review --base origin/main --author <login>   # what CI runs on a pull reques
 
 **Ground rules.**
 
-- Every problem is a folder `problems/<name>/` with `README.md`, optional `problem.lean` or `problem.py`, and
+- Every problem is a folder `problems/<name>/` with `README.md`, optional `problem.lean` and/or `problem.py`, and
   optional closing file (`proof.lean`, `disproof.lean`, `counterexample.json`, `witness.json`). Prose proofs are
   not accepted.
 - Files under `problems/` already on `main` are immutable. Never edit, rename or delete them (propose `<name>-v2`

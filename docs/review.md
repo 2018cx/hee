@@ -1,49 +1,65 @@
-# Automated Admission, Verification & Challenges
+# Admission, Verification & Review
 
-HEE eliminates routine human review by requiring every scored problem and every solution to be checked by machine.
-Maintainers step in only for **challenges** and **classic difficulty levels**.
+Machines admit problems and check every solution. A maintainer reviews a problem once, when it has survived long
+enough to be a benchmark candidate, and rules on challenges.
 
 ```mermaid
 flowchart LR
-  D["Draft PR (README.md)"] --> R["Referee CI"]
-  R -->|original| M1["Auto-merge (unscored draft)"]
-  F["Formalize PR (problem.lean / problem.py)"] --> B["Referee + Baseline CI"]
-  B -->|original| M2["Auto-merge (clock starts)"]
-  B -->|classic| C["Maintainer confirms level"]
-  S["Solve PR (proof / disproof / JSON)"] --> V["Machine verification CI"]
-  V --> M3["Auto-merge (problem closed)"]
+  P["Problem PR"] --> A["Automatic checks"]
+  A --> O["Open: +1 point per 12 h"]
+  O -->|"3 days open"| C["Candidate"]
+  C -->|"one maintainer review"| B["Benchmark"]
+  O -->|"machine-checked solution"| S["Solved"]
+  B -->|"machine-checked solution"| D["Dataset"]
 ```
 
-## 1. Automated admission
+## 1. Automatic admission
 
-A new original problem or formalization merges automatically once all checks pass:
+A new original problem, draft or formalization merges once all checks pass:
 
-- **Format & immutability** (`hee review`): valid `<name>` folder, matching GitHub handle (`proposer` /
-  `formalizer`), open-problem limit (`<= 10` per formalizer), no edits to merged files, no structural duplicates.
-- **Lean baseline** (`hee lean-check --baseline`): `problem.lean` elaborates against pinned Mathlib with no `sorry`
-  or extra axioms, and standard automation (`decide`, `norm_num`, `omega`, `linarith`, `positivity`, `ring`,
-  `simp`, `aesop`, `exact?`) fails to prove either `HEE.<name>` or `¬ HEE.<name>`.
-- **Python baseline** (`hee review`): `problem.py` passes AST safety lint, holds on `>= 10` small built-in inputs,
-  and survives three seeds of simulated-annealing local search (`hee run`).
+- **Format and limits** (`hee review`): a valid `<name>` folder, handles matching the pull-request author, at most
+  5 new problems per person in any 7 days, no edits to merged files, no structural duplicates.
+- **Lean baseline** (`hee lean-check --baseline`): `problem.lean` elaborates against pinned Mathlib with no
+  `sorry` or extra axioms, and standard automation (`decide`, `norm_num`, `omega`, `linarith`, `positivity`,
+  `ring`, `simp`, `aesop`, `exact?`) proves neither `HEE.<name>` nor `¬ HEE.<name>`.
+- **Python baseline** (`hee review`): `problem.py` passes the sandbox lint, holds on at least 10 small built-in
+  inputs, and survives three seeds of local search (`hee run`).
 
-## 2. Automated closing
+These checks filter out malformed and easy problems. They do not judge whether a problem is interesting or new;
+time and the benchmark review do.
 
-Written prose proofs are not accepted. Closing files merge automatically once verified against the exact formal
-statement on `main`:
+## 2. Machine-checked closing
 
-- **Lean** (`proof.lean`, `disproof.lean`): `problem.lean` from `main` is spliced verbatim ahead of the proof,
-  compiled with `lake env lean`, and checked via `#print axioms` (`propext`, `Classical.choice`, `Quot.sound` only).
-- **Python** (`counterexample.json`, `witness.json`): deterministic evaluation in `< 10s`; original problems worth
-  `>= 100` points also require a `method` description.
+Prose proofs are not accepted. A closing file merges once it is verified against the formal statement on `main`:
 
-## 3. Challenges
+- **Lean** (`proof.lean`, `disproof.lean`): `problem.lean` from `main` is placed verbatim ahead of the proof,
+  compiled with `lake env lean`, and checked with `#print axioms` (`propext`, `Classical.choice`, `Quot.sound` only).
+- **Python** (`counterexample.json`, `witness.json`): deterministic evaluation in under 10 seconds; problems worth
+  100 points or more also need a `method` description.
+- **True Python claims.** A `forall` claim in `problem.py` can only be refuted by a counterexample. To make it
+  provable, anyone may add `problem.lean` to the folder, a Lean restatement of the same claim; a maintainer checks
+  that it is faithful before it merges. After that, `proof.lean` or `disproof.lean` closes the problem as well.
 
-Anyone can challenge any merged problem or formalization at any time using the *Challenge* issue template with
-citations or technical evidence:
+## 3. Benchmark review
 
-- Restating a known theorem or a claim with a known counterexample (`original` problems).
-- An unfaithful formalization of a draft or classic problem, or a Lean/Mathlib encoding bug.
-- Near-duplicate variants or sockpuppet self-solving.
+An original problem that stays open for 3 days becomes a candidate (`hee ls --candidates`). A maintainer reviews
+it once:
 
-Confirmed challenges are recorded in `maintainers/decisions.json` (`hee void <ID>`) and zero out the problem's
-points.
+- the statement is meaningful and not trivial;
+- the formal file says what the README says;
+- the closing rule is sound (and any Lean restatement matches);
+- the problem is original, not a known result or a variant of another problem.
+
+Accepted problems are recorded in `maintainers/decisions.json` with the reviewer's handle and enter the benchmark;
+once solved they move to the dataset. Rejected candidates stay open and keep their points unless voided.
+
+## 4. Challenges
+
+Anyone can challenge a merged problem or solution at any time with the *Challenge* issue template and evidence:
+
+- a known theorem or a claim with a known counterexample;
+- an unfaithful formalization or a Lean / Mathlib encoding bug;
+- near-duplicate variants or sock-puppet self-solving.
+
+Upheld challenges are recorded in `maintainers/decisions.json` (`void`) with the reason, and the problem's points
+go to zero.

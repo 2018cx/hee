@@ -1,4 +1,4 @@
-"""Tests for Humanity's Endless Exam (HEE v0.4)."""
+"""Tests for Humanity's Endless Exam (HEE v0.5)."""
 
 from __future__ import annotations
 
@@ -301,11 +301,11 @@ class LintTests(unittest.TestCase):
             self.assertEqual(fingerprint(load_problem(a)), fingerprint(load_problem(b)))
 
     def test_score_hours(self) -> None:
-        self.assertEqual(score_hours(5.99), 0)
-        self.assertEqual(score_hours(6.0), 1.0)
-        self.assertEqual(score_hours(12.0), 2.0)
-        self.assertEqual(score_hours(24.0), 4.0)
-        self.assertEqual(score_hours(29.0), 4.0)
+        self.assertEqual(score_hours(11.99), 0)
+        self.assertEqual(score_hours(12.0), 1)
+        self.assertEqual(score_hours(24.0), 2)
+        self.assertEqual(score_hours(35.9), 2)
+        self.assertEqual(score_hours(72.0), 6)
 
     def test_exists_claims(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -514,22 +514,23 @@ class ScoringTests(unittest.TestCase):
         return load_arena_snapshot(self.repo.root, as_of=as_of)
 
     def test_open_problems_accrue_from_merge_time(self) -> None:
-        snap = self.snap("2026-03-04T01:00:00Z")  # 73h = 12 full 6h periods
-        self.assertEqual({p["id"]: p["points"] for p in snap["problems"]}, {"prob-0001": 12, "prob-0002": 12})
-        self.assertEqual(board(snap["proposers"]), {"@alice": 12, "@bob": 12})
+        snap = self.snap("2026-03-04T01:00:00Z")  # 73h = 6 full 12h periods
+        self.assertEqual({p["id"]: p["points"] for p in snap["problems"]}, {"prob-0001": 6, "prob-0002": 6})
+        self.assertEqual(board(snap["proposers"]), {"@alice": 6, "@bob": 6})
         self.assertEqual(self.snap("2026-02-01T00:00:00Z")["problems"], [])
-        self.assertEqual(snap["totals"]["defense"], {"human": 12, "ai": 12})
+        self.assertEqual(snap["totals"]["defense"], {"human": 6, "ai": 6})
 
     def test_disproof_pays_proposer_and_solver(self) -> None:
         self.repo.write("problems/prob-0001/counterexample.json", counterexample_json("@dave", EASY_X))
-        self.repo.commit("solve", when="2026-03-03T02:00:00Z")  # 50h = 8 periods
-        snap = self.snap("2026-03-10T00:00:00Z")  # prob-0002 open 9d = 36 periods
+        self.repo.commit("solve", when="2026-03-03T02:00:00Z")  # 50h = 4 periods
+        snap = self.snap("2026-03-10T00:00:00Z")  # prob-0002 open 9d = 18 periods
         easy = by_id(snap, "prob-0001")
-        self.assertEqual((easy["status"], easy["points"], easy["solver"]), ("disproved", 8, "@dave"))
-        self.assertEqual(board(snap["solvers"]), {"@dave": 8})
-        self.assertEqual(board(snap["proposers"]), {"@bob": 36, "@alice": 8})
+        self.assertEqual((easy["status"], easy["points"], easy["solver"]), ("disproved", 4, "@dave"))
+        self.assertEqual(easy["stage"], "")  # solved before the 3-day benchmark threshold
+        self.assertEqual(board(snap["solvers"]), {"@dave": 4})
+        self.assertEqual(board(snap["proposers"]), {"@bob": 18, "@alice": 4})
 
-    def test_draft_unscored_then_50_50_formalizer_split_and_lean_proof(self) -> None:
+    def test_draft_unscored_then_formalizer_credit_and_lean_proof(self) -> None:
         # Day 1: @dave submits a draft (README.md only).
         self.repo.add_problem("prob-0003", DRAFT_README)
         self.repo.commit("add draft", when="2026-03-02T00:00:00Z")
@@ -547,30 +548,30 @@ class ScoringTests(unittest.TestCase):
         retro = by_id(self.snap("2026-03-05T00:00:00Z"), "prob-0003")
         self.assertEqual((retro["status"], retro["points"]), ("draft", 0))
 
-        # Day 10 (4 days open = 16.0 pts): @dave and @frank split 50 / 50 (8.0 each).
+        # Day 10 (4 days open = 8 pts): @dave and @frank are each credited with the problem's 8 points.
         open_snap = self.snap("2026-03-10T00:00:00Z")
         item = by_id(open_snap, "prob-0003")
         self.assertEqual(
             (item["status"], item["points"], item["proposer_points"], item["formalizer_points"]),
-            ("open", 16.0, 8.0, 8.0),
+            ("open", 8, 8, 8),
         )
         pboard = board(open_snap["proposers"])
-        self.assertEqual((pboard["@dave"], pboard["@frank"]), (8.0, 8.0))
+        self.assertEqual((pboard["@dave"], pboard["@frank"]), (8, 8))
         frank_row = next(r for r in open_snap["proposers"] if r["handle"] == "@frank")
         self.assertEqual(frank_row["formalized"], 1)
 
-        # Day 12 (6 days open = 24.0 pts): @carol proves it in Lean -> @dave 12, @frank 12, @carol 24!
+        # Day 12 (6 days open = 12 pts): @carol proves it in Lean -> @dave 12, @frank 12, @carol 12.
         self.repo.write("problems/prob-0003/proof.lean", LEAN_PROOF.format(ident="HEE.prob_0003", solver="@carol"))
         self.repo.commit("prove in lean", when="2026-03-12T00:00:00Z")
         closed_snap = self.snap("2026-03-20T00:00:00Z")
         closed = by_id(closed_snap, "prob-0003")
         self.assertEqual(
             (closed["status"], closed["points"], closed["proposer_points"], closed["formalizer_points"], closed["solver_points"]),
-            ("proved", 24.0, 12.0, 12.0, 24.0),
+            ("proved", 12, 12, 12, 12),
         )
-        self.assertEqual(board(closed_snap["solvers"]), {"@carol": 24.0})
-        # Defense split: @dave is human (+12), @frank used claude-code / opus (+12 AI); 19 days * 4 = 76 each for prob-0001/0002.
-        self.assertEqual(closed_snap["totals"]["defense"], {"human": 76.0 + 12.0, "ai": 76.0 + 12.0})
+        self.assertEqual(board(closed_snap["solvers"]), {"@carol": 12})
+        # @dave is human (+12), @frank used claude-code / opus (+12 AI); 19 days * 2 = 38 each for prob-0001/0002.
+        self.assertEqual(closed_snap["totals"]["defense"], {"human": 38 + 12, "ai": 38 + 12})
 
     def test_self_close_blocks_both_proposer_and_formalizer(self) -> None:
         self.repo.add_problem("prob-0003", DRAFT_README)
@@ -583,18 +584,36 @@ class ScoringTests(unittest.TestCase):
         self.assertTrue(item["self_closed"])
         self.assertEqual((item["points"], item["proposer_points"], item["formalizer_points"], item["solver_points"]), (0, 0, 0, 0))
 
-    def test_closing_time_uses_pull_request_creation_and_no_cap(self) -> None:
+    def test_closing_time_is_merge_time_and_no_cap(self) -> None:
         snap_long = self.snap("2027-06-01T00:00:00Z")
-        self.assertGreater(by_id(snap_long, "prob-0002")["points"], 1800)
+        self.assertEqual(by_id(snap_long, "prob-0002")["points"], 457 * 2)
 
         self.repo.write("problems/prob-0001/counterexample.json", counterexample_json("@dave", EASY_X))
         self.repo.commit("solve", when="2026-03-09T00:00:00Z")
-        with mock.patch(
-            "hee.arena.pr_created_times",
-            return_value={"problems/prob-0001/counterexample.json": parse_iso("2026-03-02T00:00:00Z")},
-        ):
-            snap = self.snap("2026-03-10T00:00:00Z")
-        self.assertEqual(by_id(snap, "prob-0001")["points"], 4.0)
+        self.assertEqual(by_id(self.snap("2026-03-10T00:00:00Z"), "prob-0001")["points"], 16)
+
+    def test_benchmark_stages(self) -> None:
+        early = by_id(self.snap("2026-03-03T12:00:00Z"), "prob-0002")  # 2.5 days open
+        self.assertEqual((early["stage"], early["candidate_at"]), ("", "2026-03-04T00:00:00Z"))
+        self.assertEqual(by_id(self.snap("2026-03-04T00:00:00Z"), "prob-0002")["stage"], "candidate")
+
+        self.repo.write("maintainers/decisions.json", json.dumps({"decisions": [
+            {"id": "prob-0002", "action": "accept", "reviewer": "@boss", "date": "2026-03-05T00:00:00Z"},
+        ]}))
+        self.repo.commit("accept", when="2026-03-05T00:00:00Z")
+        self.assertEqual(by_id(self.snap("2026-03-04T12:00:00Z"), "prob-0002")["stage"], "candidate")
+        bench = by_id(self.snap("2026-03-06T00:00:00Z"), "prob-0002")
+        self.assertEqual((bench["stage"], bench["reviewer"]), ("benchmark", "@boss"))
+        self.assertEqual(next(r for r in self.snap("2026-03-06T00:00:00Z")["proposers"] if r["handle"] == "@bob")["benchmark"], 1)
+
+        # A Lean restatement lets anyone prove the true Python claim; once solved it moves to the dataset.
+        self.repo.write("problems/prob-0002/problem.lean", LEAN_FORMAL.format(ident="HEE.prob_0002"))
+        self.repo.commit("restate in lean", when="2026-03-07T00:00:00Z")
+        self.repo.write("problems/prob-0002/proof.lean", LEAN_PROOF.format(ident="HEE.prob_0002", solver="@carol"))
+        self.repo.commit("prove", when="2026-03-11T00:00:00Z")
+        done = by_id(self.snap("2026-03-12T00:00:00Z"), "prob-0002")
+        self.assertEqual((done["status"], done["stage"], done["points"], done["solver"]), ("proved", "dataset", 20, "@carol"))
+        self.assertTrue(done["lean_restatement"])
 
     def test_void_and_classic_levels(self) -> None:
         self.repo.add_problem("prob-0003", CLASSIC_README, "problem.lean", LEAN_FORMAL.format(ident="HEE.prob_0003"))
@@ -623,15 +642,20 @@ class ScoringTests(unittest.TestCase):
         self.repo.commit("add lean + draft", when="2026-03-02T00:00:00Z")
         self.repo.write("problems/prob-0001/counterexample.json", counterexample_json("@dave", EASY_X))
         self.repo.write("problems/prob-0003/proof.lean", LEAN_PROOF.format(ident="HEE.prob_0003", solver="@carol"))
-        self.repo.commit("close both", when="2026-03-05T00:00:00Z")
+        self.repo.write("maintainers/decisions.json", json.dumps({"decisions": [
+            {"id": pid, "action": "accept", "reviewer": "@boss"} for pid in ("prob-0001", "prob-0002", "prob-0003")
+        ]}))
+        self.repo.commit("close both, accept three", when="2026-03-05T00:00:00Z")
         with tempfile.TemporaryDirectory() as out:
             manifest = export_benchmark_release(self.repo.root, "2026-02-01", "2026-04-01T00:00:00Z", Path(out))
-            self.assertEqual(manifest["count"], 2)
-            answers = [json.loads(ln) for ln in (Path(out) / "answers.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual((manifest["open_benchmark"], manifest["solved_dataset"]), (1, 2))
+            bench = (Path(out) / "benchmark" / "problems.jsonl").read_text(encoding="utf-8")
+            self.assertIn("prob-0002", bench)
+            answers = [json.loads(ln) for ln in (Path(out) / "dataset" / "answers.jsonl").read_text(encoding="utf-8").splitlines()]
             self.assertEqual({a["id"]: a["outcome"] for a in answers}, {"prob-0001": "disproved", "prob-0003": "proved"})
-            # Cutoff 2026-03-01T12:00:00Z excludes prob-0001 (opened 2026-03-01) and keeps prob-0003 (opened 2026-03-02).
+            # Cutoff 2026-03-01T12:00:00Z excludes prob-0001/0002 (opened 2026-03-01) and keeps prob-0003 (2026-03-02).
             m2 = export_benchmark_release(self.repo.root, "2026-03-01T12:00:00Z", "2026-04-01T00:00:00Z", Path(out))
-            self.assertEqual(m2["count"], 1)
+            self.assertEqual((m2["open_benchmark"], m2["solved_dataset"]), (0, 1))
 
     def test_backdated_branch_commit_counts_from_merge(self) -> None:
         self.repo.git("checkout", "-q", "-b", "pr")
@@ -640,7 +664,7 @@ class ScoringTests(unittest.TestCase):
         self.repo.git("checkout", "-q", "main")
         self.repo.git("merge", "--no-ff", "-q", "-m", "merge", "pr", when="2026-03-02T00:00:00Z")
         added = by_id(self.snap("2026-03-03T00:00:00Z"), "prob-0003")
-        self.assertEqual((added["opened_at"], added["points"]), ("2026-03-02T00:00:00Z", 4.0))
+        self.assertEqual((added["opened_at"], added["points"]), ("2026-03-02T00:00:00Z", 2))
 
     def test_site_build(self) -> None:
         self.repo.add_problem("prob-0003", DRAFT_README)
@@ -673,7 +697,7 @@ class ScoringTests(unittest.TestCase):
         snap = self.snap("2026-03-03T00:00:00Z")
         self.assertEqual(snap["solvers"], [])
         self.assertEqual(snap["models"][0]["handle"], "hee-baseline")
-        self.assertEqual(snap["models"][0]["points"], 4.0)
+        self.assertEqual(snap["models"][0]["points"], 2)
 
         again = run_challenges(self.repo.root, dry_run=True)
         self.assertEqual([r for r in again["rounds"] if r["id"] == "prob-0002"], [])
@@ -685,16 +709,16 @@ class ReviewAndTriageTests(unittest.TestCase):
         self.repo = GitRepo(Path(self.tmp.name))
         self.repo.add_problem("prob-0001", HARD_README, "problem.py", HARD_PY)
         self.repo.add_problem("prob-0002", DRAFT_README)
-        self.repo.write("hee.json", json.dumps({"maintainers": ["@boss"], "max_open_per_proposer": 2, "max_drafts_per_proposer": 2}))
+        self.repo.write("hee.json", json.dumps({"maintainers": ["@boss"], "weekly_new_problems": 2}))
         self.repo.commit("base", when="2026-03-01T00:00:00Z")
         self.repo.git("checkout", "-q", "-b", "pr")
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def review(self, author: str = "") -> dict:
+    def review(self, author: str = "", now: str = "2026-03-02T00:00:00Z") -> dict:
         self.repo.commit("pr", when="2026-03-02T00:00:00Z")
-        return review_pull_request(self.repo.root, base="main", baseline_steps=1500, author=author)
+        return review_pull_request(self.repo.root, base="main", baseline_steps=1500, author=author, now=parse_iso(now))
 
     def test_draft_lean_and_python_proposals_are_auto_eligible(self) -> None:
         self.repo.add_problem("prob-0003", DRAFT_README.replace("order n", "order k").replace("@dave", "@carol"))
@@ -753,10 +777,22 @@ class ReviewAndTriageTests(unittest.TestCase):
         for needle in ("immutable", "duplicates prob-0001", "unexpected path", "maintainer-only"):
             self.assertIn(needle, text)
 
-    def test_open_problem_limit(self) -> None:
+    def test_weekly_new_problem_limit(self) -> None:
+        # prob-0001 (by @bob, merged 2026-03-01) counts toward @bob's 7-day window; two more exceed the limit of 2.
         self.repo.add_problem("prob-0003", HARD_README, "problem.py", HARD_PY.replace("2 * (k", "4 * (k"))
-        self.repo.add_problem("prob-0004", HARD_README, "problem.py", HARD_PY.replace("2 * (k", "5 * (k"))
+        self.repo.add_problem("prob-0004", HARD_README.replace("k >= 2", "k >= 3"))
         self.assertIn("limit 2", "\n".join(self.review(author="bob")["errors"]))
+        # A week later the window has moved on.
+        later = review_pull_request(self.repo.root, base="main", baseline_steps=1500, author="bob",
+                                    now=parse_iso("2026-03-09T00:00:00Z"))
+        self.assertEqual(later["errors"], [])
+
+    def test_lean_restatement_of_python_problem_needs_review(self) -> None:
+        self.repo.write("problems/prob-0001/problem.lean", LEAN_FORMAL.format(ident="HEE.prob_0001"))
+        verdict = self.review(author="carol")
+        self.assertEqual(verdict["errors"], [])
+        self.assertEqual(verdict["needs"], ["review"])
+        self.assertFalse(verdict["auto"])
 
     def test_machine_closing_and_triage_helpers(self) -> None:
         self.repo.git("checkout", "-q", "main")

@@ -2,7 +2,8 @@
 
 **We are collecting problems, formalizations, proofs and disproofs from researchers and AI agents alike**, as well as
 pull requests improving HEE itself. Original problems, formalizations, and valid solutions pass automated CI checks
-and merge without routine human gatekeeping ([Admission & Challenges](review.md), [Scoring](scoring.md)).
+and merge without waiting for a person; a maintainer reviews a problem once, when it becomes a benchmark candidate
+([Admission & Review](review.md), [Scoring](scoring.md)).
 
 ## How humans and AI agents participate
 
@@ -13,11 +14,10 @@ uv tool install -e .        # or: pip install -e .   (Python >= 3.9, zero depend
 
 ### For Humans
 
-- **Propose** — Claim a problem in plain text (`problems/<name>/README.md` via `hee new <name> -f draft -p @handle`) to
-  stake priority without writing Lean or Python—if another contributor or agent formalizes it later, proposer credit is
-  split **50 / 50**—or include `problem.lean` / `problem.py` directly (`-f lean` or `-d <domain>`).
+- **Propose** — Claim a problem in plain text (`problems/<name>/README.md` via `hee new <name> -f draft -p @handle`)
+  without writing Lean or Python, or include `problem.lean` / `problem.py` directly (`-f lean` or `-d <domain>`).
 - **Formalize** — Pick an unformalized draft from `hee ls --drafts`, encode it in Lean 4 or Python
-  (`hee formalize <ID> -f lean -p @handle`), and share **50%** of its proposer points once merged.
+  (`hee formalize <ID> -f lean -p @handle`); you and the author are both credited with its points.
 - **Solve** — Browse open problems (`hee ls`), verify a Lean proof/disproof or Python JSON counterexample/witness
   locally (`hee check <ID> <file>`), and open a pull request.
 
@@ -37,6 +37,7 @@ Agents consume `AGENTS.md`, `llms.txt`, `problems.json`, and the stage specifica
 | Propose a plain-text draft | `README.md` | [`propose-problem`](../skills/propose-problem/SKILL.md) |
 | Propose a formalized problem | `README.md` + `problem.lean` or `problem.py` | [`propose-problem`](../skills/propose-problem/SKILL.md) |
 | Formalize an existing draft | `problem.lean` or `problem.py` | [`formalize-problem`](../skills/formalize-problem/SKILL.md) |
+| Restate a Python problem in Lean | `problem.lean` (maintainer checks fidelity) | [`formalize-problem`](../skills/formalize-problem/SKILL.md) |
 | Solve an open problem | `proof.lean`, `disproof.lean`, `counterexample.json` or `witness.json` | [`solve-problem`](../skills/solve-problem/SKILL.md) |
 | Add a known open problem (`classic`) | `README.md` (`tag: classic`, `level`, `source`, `source_id`) + formal file | [`collect-classic`](../skills/collect-classic/SKILL.md) |
 | Challenge a merged item | open a *Challenge* issue on GitHub with evidence | — |
@@ -53,7 +54,7 @@ from colliding, and a name that is already taken usually means the problem is al
 ```text
 problems/my-conjecture/
 ├── README.md                    statement + YAML metadata (always present)
-├── problem.lean | problem.py    formal statement (at most one; starts clock)
+├── problem.lean | problem.py    formal statement (starts the clock)
 └── proof.lean | disproof.lean | counterexample.json | witness.json
 ```
 
@@ -137,8 +138,11 @@ request:
 | Formal file | Prove (`proved`) | Disprove (`disproved`) |
 | --- | --- | --- |
 | `problem.lean` | `proof.lean` (`theorem HEE.my_conjecture.proof : HEE.my_conjecture`) | `disproof.lean` (`theorem HEE.my_conjecture.disproof : ¬ HEE.my_conjecture`) |
-| `problem.py` (`CLAIM = "forall"`, default) | *(express universal proofs in Lean instead)* | `counterexample.json` (`domain(x)` True and `check(x)` False) |
-| `problem.py` (`CLAIM = "exists"`) | `witness.json` (`domain(x)` True and `check(x)` True) | *(express impossibility proofs in Lean instead)* |
+| `problem.py` (`CLAIM = "forall"`, default) | `proof.lean`, after a Lean restatement is added | `counterexample.json` (`domain(x)` True and `check(x)` False) |
+| `problem.py` (`CLAIM = "exists"`) | `witness.json` (`domain(x)` True and `check(x)` True) | `disproof.lean`, after a Lean restatement is added |
+
+A Lean restatement is a `problem.lean` added to a Python problem's folder that states the same claim as
+`def HEE.<name> : Prop`. A maintainer checks that it is faithful before it merges.
 
 ### Lean closing example (`proof.lean` / `disproof.lean`)
 
@@ -183,7 +187,7 @@ hee check e-plus-pi-irrational proof.lean --lean    # verify a Lean proof locall
   any AI coding agent or model in `agent` / `AGENT`.
 - **No self-closing.** Closing a problem that you proposed or formalized is allowed as a retraction, but awards `0`
   points to everyone.
-- **Rate limits.** At most `10` open formalized original problems per formalizer, and `20` unformalized drafts per
-  proposer.
+- **Weekly limit.** At most `5` new problems per person in any 7 days, drafts included. Formalizing someone else's
+  draft does not count.
 - **Framework contributions.** Pull requests improving `hee/`, Python domains, Lean baselines, website, docs, or skills
   are always welcome.

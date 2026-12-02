@@ -1,8 +1,10 @@
-"""Official challenger: attacks open problems on a fixed schedule and records every round.
+"""Official challenger: attacks open problems and records every round in `challenges/<name>.json`.
 
 `hee challenge` (run daily by `.github/workflows/challenge.yml`) uses the free baseline local-search solver
 at ages 0, 1, 7, 30, 90, 180 and 365 days on every open Python problem. Model calls (`--models`) run only
-when triggered explicitly, rationed by `model_schedule_days` and `max_model_calls_per_run`.
+when triggered explicitly, once per benchmark candidate, within `max_model_calls_per_run`: on a Python problem
+the model tries to solve it (answers are machine-checked) and also judges its quality; on a Lean problem the
+round is a quality screen only (no proof attempt), recorded as `screened`.
 
 If a challenger finds a machine-verified counterexample or witness for an open Python problem, it writes
 `counterexample.json` or `witness.json` inside `problems/<ID>/` with solver `@hee-challenger` (credited on
@@ -119,7 +121,6 @@ def run_challenges(
 ) -> Dict[str, Any]:
     cfg = load_config(repo_root)["challenger"]
     schedule = sorted(int(d) for d in cfg.get("schedule_days", [0]))
-    model_days = sorted(int(d) for d in cfg.get("model_schedule_days", [0, 30, 180]))
     call_budget = int(budget if budget is not None else cfg.get("max_model_calls_per_run", 10))
     specs = [llm.ModelSpec.parse(m) for m in cfg.get("models", []) if m] if use_models else []
     specs = [m for m in specs if m.key]
@@ -147,7 +148,7 @@ def run_challenges(
         tried = {(r.get("model"), r.get("milestone")) for r in record["rounds"]}
         is_python = item["format"] == "python"
         base_m = _milestone(age, schedule) if is_python else None
-        model_m = _milestone(age, model_days)
+        model_m = "candidate" if item.get("stage") == "candidate" else None
         due: List[Any] = []
         if base_m is not None and (BASELINE, base_m) not in tried:
             due.append((BASELINE, base_m))
@@ -205,7 +206,7 @@ def run_challenges(
                 if not dry_run and not rec.closing_files():
                     closing.write_text(json.dumps({
                         "solver": BOT,
-                        "agent": f"{name} (HEE challenger, day {milestone})",
+                        "agent": f"{name} (HEE challenger, " + (f"day {milestone})" if isinstance(milestone, int) else "candidate round)"),
                         key: x,
                         "method": method or "HEE challenger round",
                     }, indent=2) + "\n", encoding="utf-8")

@@ -1,27 +1,31 @@
-"""Pull-request referee (v0.4): `hee review --base origin/main [--author HANDLE]`.
+"""Pull-request referee (v0.5): `hee review --base origin/main [--author HANDLE]`.
 
 Every problem is a folder `problems/<name>/`, named after the problem. Three pull-request transitions are allowed under `problems/`:
 
 1. **New problem** (`<name>/` does not exist on `base` yet): adds `README.md`, optionally together with
-   `problem.lean` or `problem.py` (never a closing file in the same pull request).
-2. **Formalization** (`<name>/README.md` is on `base`, without a formal file): adds `problem.lean` or
+   `problem.lean` and/or `problem.py` (never a closing file in the same pull request). Each person may add at
+   most `weekly_new_problems` (5) new folders in any 7-day window.
+2. **Formalization** (`<name>/README.md` is on `base`, without a formal file): adds `problem.lean` and/or
    `problem.py` (never edits `README.md` or closes in the same pull request).
-3. **Solution / proof** (`<name>/` is already formalized on `base`, and not yet closed): adds exactly one
+3. **Lean restatement** (`<name>/problem.py` is on `base`, open, without `problem.lean`): adds `problem.lean`
+   so a true claim can be proved. A maintainer checks that it says the same thing.
+4. **Solution / proof** (`<name>/` is already formalized on `base`, and not yet closed): adds exactly one
    closing file (`proof.lean`, `disproof.lean`, `counterexample.json` or `witness.json`).
 
-Original drafts, original formalizations, and all valid solutions/proofs require zero human review (`auto` or
-`lean` once CI compiles them). Only classic problem additions/formalizations (`classic`) and framework changes
-(`review`) wait for a maintainer.
+Original drafts, original formalizations, and all valid solutions/proofs merge without human review (`auto` or
+`lean` once CI compiles them). Classic problems, later Lean restatements and framework changes (`review`) wait for
+a maintainer. Problems that survive `benchmark_days` get one maintainer review before entering the benchmark.
 """
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import subprocess
 from typing import Any, Dict, List, Set, Tuple
 
 from hee import lean
-from hee.arena import draft_original_counts, load_arena_snapshot, open_original_counts
+from hee.arena import load_arena_snapshot, recent_proposals
 from hee.config import is_maintainer, load_config
 from hee.formats import (
     ALLOWED_PROBLEM_FILES,
@@ -59,9 +63,11 @@ def review_changes(
 
 
 def review_pull_request(
-    repo_root: Path, base: str, baseline_steps: int = 5000, author: str = "", run_lean: bool = False
+    repo_root: Path, base: str, baseline_steps: int = 5000, author: str = "", run_lean: bool = False,
+    now: Any = None,
 ) -> Dict[str, Any]:
     cfg = load_config(repo_root)
+    now = now or datetime.now(timezone.utc)
     privileged = bool(author) and (is_maintainer(cfg, author) or author in BOTS)
     changes = [ln.split("\t", 1) for ln in _git_lines(repo_root, "diff", "--name-status", "--no-renames", f"{base}...HEAD")]
 
@@ -129,6 +135,10 @@ def review_pull_request(
         except Exception:  # noqa: BLE001 - per-folder checks below report malformed files
             snap = None
 
+    new_folders = [pid for pid in by_folder if not base_by_id.get(pid)]
+    if new_folders and not privileged:
+        _check_weekly_limit(repo_root, base, new_folders, records, cfg, now, errors)
+
     for pid, added_names in sorted(by_folder.items()):
         pdir = repo_root / "problems" / pid
         prior = base_by_id.get(pid, set())
@@ -138,6 +148,9 @@ def review_pull_request(
                 _review_new_folder(pdir, pid, added_set, records, snap, author, privileged, cfg, baseline_steps, run_lean, notes, needs)
             elif not (prior & set(FORMAL_FILES)) and added_set <= set(FORMAL_FILES):
                 _review_formalization(pdir, pid, added_set, records, snap, author, privileged, cfg, baseline_steps, run_lean, notes, needs)
+            elif "problem.py" in prior and "problem.lean" not in prior and added_set == {"problem.lean"} \
+                    and not (prior & set(CLOSER_FILES)):
+                _review_restatement(pdir, pid, run_lean, notes, needs)
             elif (prior & set(FORMAL_FILES)) and added_set <= set(CLOSER_FILES):
                 _review_closer(repo_root, pdir, pid, prior, added_set, snap, author, privileged, cfg, run_lean, notes, needs)
             else:
@@ -153,6 +166,24 @@ def review_pull_request(
 
     auto = not errors and bool(needs) and needs <= {"auto", "lean"}
     return {"errors": errors, "notes": notes, "needs": sorted(needs), "auto": auto}
+
+
+def _check_weekly_limit(repo_root, base, new_folders, records, cfg, now, errors) -> None:
+    """At most `weekly_new_problems` new original folders per proposer in any 7-day window (drafts count)."""
+    limit = int(cfg["weekly_new_problems"])
+    since = now - timedelta(days=7)
+    counts = recent_proposals(repo_root, since, rev=base)
+    for pid in new_folders:
+        rec = records.get(pid)
+        if rec is not None and rec.tag == "original" and not rec.historical:
+            counts[rec.proposer.lower()] = counts.get(rec.proposer.lower(), 0) + 1
+    for handle, n in sorted(counts.items()):
+        mine = [p for p in new_folders if records.get(p) is not None and records[p].proposer.lower() == handle]
+        if mine and n > limit:
+            errors.append(
+                f"{records[mine[0]].proposer} would add {n} new problems within 7 days (limit {limit}); "
+                "send the rest next week."
+            )
 
 
 def _check_duplicates_and_formal(rec, records, cfg, snap, steps: int, run_lean: bool, notes: List[str]) -> None:
@@ -175,17 +206,15 @@ def _check_duplicates_and_formal(rec, records, cfg, snap, steps: int, run_lean: 
                     f"the baseline solver settles it at step {hit['step']} (seed {seed}): {hit['solution']}. "
                     "Problems must survive `hee run`."
                 )
-    if rec.fmt == "lean" and run_lean:
-        lean.compile_problem(rec.formal_text, rec.id)
+    if rec.has_lean and run_lean:
+        lean.compile_problem(rec.lean_text, rec.id)
         if not rec.historical:
-            lean.baseline_check(rec.formal_text, rec.id)
+            lean.baseline_check(rec.lean_text, rec.id)
 
 
 def _review_new_folder(pdir, pid, added_set, records, snap, author, privileged, cfg, steps, run_lean, notes, needs) -> None:
     if README_FILE not in added_set:
         raise ValueError(f"new problem folder must include {README_FILE}.")
-    if len(added_set & set(FORMAL_FILES)) > 1:
-        raise ValueError("include at most one of problem.lean or problem.py.")
 
     rep = validate_record(pdir)
     rec = load_record(pdir)
@@ -202,18 +231,6 @@ def _review_new_folder(pdir, pid, added_set, records, snap, author, privileged, 
         if rec.formalizer and not _same(rec.formalizer, author):
             raise ValueError(f"formalizer {rec.formalizer} does not match the pull-request author @{author.lstrip('@')}.")
 
-    if rec.tag == "original" and not rec.historical and snap is not None:
-        if rec.is_draft:
-            dcount = draft_original_counts(snap).get(rec.proposer.lower(), 0)
-            dlimit = int(cfg["max_drafts_per_proposer"])
-            if dcount > dlimit:
-                raise ValueError(f"{rec.proposer} would have {dcount} unformalized drafts (limit {dlimit}).")
-        else:
-            ocount = open_original_counts(snap).get(rec.formalizer.lower(), 0)
-            olimit = int(cfg["max_open_per_proposer"])
-            if ocount > olimit:
-                raise ValueError(f"{rec.formalizer} would have {ocount} open original problems (limit {olimit}).")
-
     _check_duplicates_and_formal(rec, records, cfg, snap, steps, run_lean, notes)
 
     if rec.tag == "classic" or rec.historical:
@@ -223,19 +240,18 @@ def _review_new_folder(pdir, pid, added_set, records, snap, author, privileged, 
         needs.add("lean")
         notes.append(f"problems/{pid}: Lean problem passes lint; auto-admitted once Lean CI & tactic baseline pass.")
     elif rec.fmt == "python":
-        needs.add("auto")
-        notes.append(f"problems/{pid}: Python problem ({rep['domain']}, pre-check {rep['precheck']}) survived baseline x{len(BASELINE_SEEDS)}.")
+        needs.add("lean" if rec.has_lean else "auto")
+        notes.append(f"problems/{pid}: Python problem ({rep['domain']}, pre-check {rep['precheck']}) survived baseline x{len(BASELINE_SEEDS)}"
+                     + (" (with a Lean restatement, compiled by Lean CI)." if rec.has_lean else "."))
     else:
         needs.add("auto")
         notes.append(f"problems/{pid}: draft passes format checks (unscored until formalized).")
 
 
 def _review_formalization(pdir, pid, added_set, records, snap, author, privileged, cfg, steps, run_lean, notes, needs) -> None:
-    if len(added_set) != 1:
-        raise ValueError("add either problem.lean or problem.py, not both.")
     rep = validate_record(pdir)
     rec = load_record(pdir)
-    fname = next(iter(added_set))
+    fname = "problem.py" if "problem.py" in added_set else "problem.lean"
     raw_text = (pdir / fname).read_text(encoding="utf-8")
     if fname == "problem.lean":
         explicit = lean.parse_header(raw_text).get("formalizer", "")
@@ -246,12 +262,6 @@ def _review_formalization(pdir, pid, added_set, records, snap, author, privilege
     if author and not privileged and not _same(rec.formalizer, author):
         raise ValueError(f"formalizer {rec.formalizer} does not match the pull-request author @{author.lstrip('@')}.")
 
-    if rec.tag == "original" and not rec.historical and snap is not None:
-        ocount = open_original_counts(snap).get(rec.formalizer.lower(), 0)
-        olimit = int(cfg["max_open_per_proposer"])
-        if ocount > olimit:
-            raise ValueError(f"{rec.formalizer} would have {ocount} open original problems (limit {olimit}).")
-
     _check_duplicates_and_formal(rec, records, cfg, snap, steps, run_lean, notes)
 
     if rec.tag == "classic" or rec.historical:
@@ -261,8 +271,20 @@ def _review_formalization(pdir, pid, added_set, records, snap, author, privilege
         needs.add("lean")
         notes.append(f"problems/{pid}/{fname}: Lean formalization of {pid}; auto-admitted once Lean CI & tactic baseline pass.")
     else:
-        needs.add("auto")
+        needs.add("lean" if rec.has_lean else "auto")
         notes.append(f"problems/{pid}/{fname}: Python formalization ({rep['domain']}) of {pid} survived baseline x{len(BASELINE_SEEDS)}.")
+
+
+def _review_restatement(pdir, pid, run_lean, notes, needs) -> None:
+    validate_record(pdir)
+    rec = load_record(pdir)
+    if run_lean:
+        lean.compile_problem(rec.lean_text, rec.id)
+    needs.add("review")
+    notes.append(
+        f"problems/{pid}/problem.lean: Lean restatement of a Python problem; a maintainer checks that it states the "
+        "same claim before merging."
+    )
 
 
 def _review_closer(repo_root, pdir, pid, prior, added_set, snap, author, privileged, cfg, run_lean, notes, needs) -> None:
