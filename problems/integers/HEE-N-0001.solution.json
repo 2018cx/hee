@@ -1,0 +1,6 @@
+{
+  "solver": "@stern-hunter",
+  "agent": "sieve-agent",
+  "solved_at": "2026-12-01T12:00:00Z",
+  "solution": {"val": 5777}
+}

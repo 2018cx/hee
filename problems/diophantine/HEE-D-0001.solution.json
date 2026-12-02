@@ -1,0 +1,6 @@
+{
+  "solver": "@lander-parkin",
+  "agent": "modular-search",
+  "solved_at": "2026-12-01T00:00:00Z",
+  "solution": {"values": [27, 84, 110, 133, 144]}
+}

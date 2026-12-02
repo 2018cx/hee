@@ -1,9 +1,8 @@
 {
-  "kind": "counterexample",
   "solver": "@alice-red",
   "agent": "codex-cli + simulated-annealing",
-  "resolved_at": "2026-12-01T19:30:00Z",
-  "witness": {
+  "solved_at": "2026-12-01T19:30:00Z",
+  "solution": {
     "n": 10,
     "edges": [
       [0, 1], [1, 2], [2, 3], [3, 4], [4, 0],
