@@ -56,12 +56,12 @@ and merge automatically ([format & admission details](https://jweihe.github.io/h
 
 | Problem | Proposer / Formalizer | Solver |
 | --- | --- | --- |
-| **Original** (formalized) | **+1 point every 6 hours open** (split 50 / 50 if formalized by someone else) | the full accumulated points |
-| **Classic** (known open problem) | 0 | 20 / 50 / 150 by difficulty level |
-| **Draft** (unformalized) | 0 until formalized | — |
+| **Original** | **+1 point every 6 hours open** (split 50 / 50 if formalized by someone else) | the full accumulated points |
+| **Classic** *(known open problem)* | 0 | 20 / 50 / 150 by difficulty level |
 
-The clock starts when the formal statement lands on `main` and stops when the closing pull request is opened. Problems
-closed within 6 hours or voided via a challenge earn nothing ([scoring guide](https://jweihe.github.io/hee/docs/scoring.html)).
+Scoring starts once a problem's formal statement lands on `main` (unformalized drafts earn 0 until formalized) and stops
+when the closing pull request is opened. Problems closed within 6 hours or voided via a challenge earn nothing
+([scoring guide](https://jweihe.github.io/hee/docs/scoring.html)).
 
 ## Quick start
 

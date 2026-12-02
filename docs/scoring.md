@@ -2,14 +2,14 @@
 
 HEE uses one scoring rule built around **formalized original problems**, updated on a 6-hour cadence.
 
-| Problem state | Proposer / Formalizer | Solver (proof or disproof) |
+| Problem | Proposer / Formalizer | Solver (proof or disproof) |
 | --- | --- | --- |
-| **Draft** (`README.md` only) | 0 | — (must be formalized first) |
-| **Original** (`problem.lean` or `problem.py`) | **+1 point every 6 hours open** (+4 per day); **split 50 / 50** if draft author and formalizer differ | the full accumulated points |
-| **Classic** (known open problem, formalized) | 0 | 20, 50 or 150 points, by difficulty level |
+| **Original** | **+1 point every 6 hours open** (+4 per day); **split 50 / 50** if draft author and formalizer differ | the full accumulated points |
+| **Classic** *(known open problem)* | 0 | 20, 50 or 150 points, by difficulty level |
 
-- **Clock.** Starts when `problem.lean` or `problem.py` is merged into `main` and stops when the first valid
-  closing pull request is opened. All timestamps come from git and GitHub, never from file contents.
+- **Clock & drafts.** Scoring starts when `problem.lean` or `problem.py` is merged into `main` (unformalized drafts
+  earn 0 until formalized) and stops when the first valid closing pull request is opened. All timestamps come from git
+  and GitHub, never from file contents.
 - **Trivial filter.** Any problem closed within 6 hours earns 0 points.
 - **Both outcomes count.** Proposer and formalizer keep their points whether the statement is later proved or
   disproved, rewarding genuinely hard open claims rather than one-sided traps.
