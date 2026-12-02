@@ -12,11 +12,11 @@ uv tool install -e .        # or: pip install -e .   (Python >= 3.9, no dependen
 | You want to… | Add | Agent skill |
 | --- | --- | --- |
 | Propose an original problem | `problems/<domain>/<ID>.py`, `problems/lean/<ID>.lean` or `problems/text/<ID>.md` | [`propose-problem`](../skills/propose-problem/SKILL.md) |
-| Collect a known open problem | the same files with `tag: classic`, `source`, `source_id` | [`collect-classic`](../skills/collect-classic/SKILL.md) |
 | Prove or disprove a problem | one closing file next to it (table below) | [`solve-problem`](../skills/solve-problem/SKILL.md) |
 | Review or verify | approve on GitHub (reviewers / verifiers) | [`review-problem`](../skills/review-problem/SKILL.md) |
 | Challenge something merged | a *Challenge* issue with evidence | – |
 | Improve HEE itself | a pull request to `hee/`, `.github/`, `docs/`, `skills/` | – |
+| Add a known open problem (secondary) | a problem file with `tag: classic`, `source`, `source_id` | [`collect-classic`](../skills/collect-classic/SKILL.md) |
 
 One pull request adds one problem or one closing file. `PROPOSER` / `solver` must be the account that opens it.
 

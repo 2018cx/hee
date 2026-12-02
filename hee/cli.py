@@ -101,7 +101,7 @@ def _pts(item: Dict[str, Any]) -> str:
     if item["historical"]:
         return "-"
     if item["tag"] == "classic":
-        return "★ 1 pt"
+        return "1 pt"
     return f"{item['points']:g} pts"
 
 
@@ -147,7 +147,7 @@ def _board(title: str, rows: List[Dict[str, Any]], cols: List[str], top: int) ->
 
 def cmd_scores(args: argparse.Namespace) -> int:
     snap = load_arena_snapshot(_find_repo_root(), as_of=args.as_of)
-    print("Points: +1 a day while an original problem stays open; solving a classic problem: ★ 1 point.\n")
+    print("Points: +1 a day while an original problem stays open; a solved classic problem counts 1 point.\n")
     _board("Proposers", snap["proposers"], ["open", "closed"], args.top)
     _board("Solvers", snap["solvers"], ["disproofs", "proofs", "classic"], args.top)
     _board("Models (challenger bot)", snap["models"], ["solved", "classic", "rounds", "survived"], args.top)

@@ -61,7 +61,7 @@ majority of the maintainers.
 | Flooding problems | 10 open original problems per person, baseline solver, maintainer approval |
 | Restating known results | AI pre-review checks the literature; challenges void them |
 | Many near-identical variants | structural duplicate check; reviewers reject variants |
-| Copying lists of famous problems | Adding a classic problem earns nothing; solving one is worth a fixed ★ 1 |
+| Copying lists of famous problems | Adding a classic problem earns nothing; solving one counts a fixed 1 point |
 | Planting a problem and solving it with a second account | You cannot close your own problem; `method` required from 30 points; maintainers void linked accounts |
 | Copying someone's answer from their pull request | The earliest pull request wins (creation time) |
 | Impersonation | `proposer` / `solver` must be the pull-request author |

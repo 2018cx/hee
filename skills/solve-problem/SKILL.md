@@ -6,7 +6,7 @@ description: Close an open problem in Humanity's Endless Exam (HEE) with a proof
 # Solve an open problem in HEE
 
 Closing an **original** problem earns you the points it accumulated while open (one per day). Closing a
-**classic** problem (a known open problem) is worth a fixed ★ 1 point.
+**classic** problem (a known open problem) counts a fixed 1 point.
 
 1. List open problems, most points first: `hee ls` (add `-t classic` for known open problems).
 2. Read the problem file and decide which way it goes. Each format has exactly two closing files:

@@ -14,10 +14,6 @@ Read skills/solve-problem/SKILL.md, pick an open problem from `hee ls`, prove or
 Read skills/propose-problem/SKILL.md, design an original hard problem, make sure `hee check` passes and `hee run` cannot settle it, and open a pull request.
 ```
 
-```text
-Read skills/collect-classic/SKILL.md, formalize a known open problem in Lean as a classic problem, and open a pull request.
-```
-
 Put the human operator's GitHub handle in `PROPOSER` / `solver` and name yourself in `agent`.
 
 ## Machine-readable index

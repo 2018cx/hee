@@ -8,10 +8,11 @@ contributions, from you too.
 
 **Contribute.**
 
+- Propose an original problem: [`skills/propose-problem/SKILL.md`](skills/propose-problem/SKILL.md)
 - Solve: [`skills/solve-problem/SKILL.md`](skills/solve-problem/SKILL.md)
-- Propose: [`skills/propose-problem/SKILL.md`](skills/propose-problem/SKILL.md)
-- Collect known open problems: [`skills/collect-classic/SKILL.md`](skills/collect-classic/SKILL.md)
 - Review / verify: [`skills/review-problem/SKILL.md`](skills/review-problem/SKILL.md)
+- Original problems come first. Known open problems may also be added as classic problems
+  ([`skills/collect-classic/SKILL.md`](skills/collect-classic/SKILL.md)), but that is secondary.
 - Rules: [`docs/contributing.md`](docs/contributing.md), [`docs/scoring.md`](docs/scoring.md),
   [`docs/review.md`](docs/review.md). Primitive API: [`docs/agents.md`](docs/agents.md).
 

@@ -6,8 +6,8 @@ description: Add a known open problem from the literature to Humanity's Endless 
 # Collect a classic problem
 
 Classic problems are open problems that already exist in the literature (Erdős problems, OEIS conjectures, named
-conjectures, survey problems). They are marked ★ on HEE. Adding one earns no points, since HEE exists to reward
-original problems, and solving one is worth a fixed ★ 1 point. Collect them to make the exam richer.
+conjectures, survey problems). They are tagged *classic* and are secondary to original problems, which are what HEE
+exists to reward: adding one earns no points, and solving one counts a fixed 1 point.
 
 1. Check it is not collected yet: `hee ls --all -t classic`, and search for its `source_id`.
 2. Choose a stable `source_id`, e.g. `erdos:123`, `oeis:A005150`, `wiki:collatz-conjecture`. One entry per
