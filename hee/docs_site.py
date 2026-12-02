@@ -33,7 +33,7 @@ DOC_TEMPLATE = """<!DOCTYPE html>
     --bg: #ffffff; --surface: #f7f7f8; --chip: #f1f1f3;
     --border: #ececef; --border-strong: #d9d9de;
     --text: #18181b; --muted: #52525b; --subtle: #71717a; --faint: #a1a1aa;
-    --accent: #2563eb; --accent-soft: #eff4ff;
+    --accent: #4f46e5; --accent-soft: #eef0ff;
     --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
     --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
     color-scheme: light;
@@ -43,7 +43,7 @@ DOC_TEMPLATE = """<!DOCTYPE html>
       --bg: #0c0c0e; --surface: #141417; --chip: #1c1c20;
       --border: #212126; --border-strong: #2e2e34;
       --text: #ececee; --muted: #a1a1aa; --subtle: #8a8a93; --faint: #5f5f68;
-      --accent: #6ea3ff; --accent-soft: #14213d;
+      --accent: #8b93ff; --accent-soft: #191c3b;
       color-scheme: dark;
     }
   }
@@ -56,7 +56,9 @@ DOC_TEMPLATE = """<!DOCTYPE html>
   .nav { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
   .nav-inner { max-width: 1080px; margin: 0 auto; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
   .brand { font-weight: 600; font-size: 14px; white-space: nowrap; letter-spacing: -0.01em; }
-  .brand .mono { color: var(--subtle); font-weight: 500; margin-right: 8px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(120deg, #4f46e5 0%, #7c3aed 52%, #0ea5e9 100%); display: grid; place-items: center; }
+  .logo svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 2.1; stroke-linecap: round; }
   .nav-links { display: flex; align-items: center; gap: 22px; font-size: 13.5px; color: var(--subtle); }
   .nav-links a:hover { color: var(--text); }
   .nav-links a.active { color: var(--text); font-weight: 600; }
@@ -120,7 +122,7 @@ DOC_TEMPLATE = """<!DOCTYPE html>
 <body>
 <nav class="nav">
   <div class="nav-inner">
-    <a href="../" class="brand"><span class="mono">HEE</span><span class="brand-name">Humanity's Endless Exam</span></a>
+    <a href="../" class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12c0-2 1.5-3.5 3.3-3.5 2.6 0 3.8 7 6.4 7 1.8 0 3.3-1.5 3.3-3.5s-1.5-3.5-3.3-3.5c-2.6 0-3.8 7-6.4 7-1.8 0-3.3-1.5-3.3-3.5z"/></svg></span><span class="brand-name">Humanity's Endless Exam</span></a>
     <div class="nav-links">
       <a href="../#problems">Problems</a>
       <a href="../#leaderboards" class="hide-sm">Leaderboard</a>
