@@ -34,7 +34,7 @@ statement on `main`:
 - **Lean** (`proof.lean`, `disproof.lean`): `problem.lean` from `main` is spliced verbatim ahead of the proof,
   compiled with `lake env lean`, and checked via `#print axioms` (`propext`, `Classical.choice`, `Quot.sound` only).
 - **Python** (`counterexample.json`, `witness.json`): deterministic evaluation in `< 10s`; original problems worth
-  `>= 30` points also require a `method` description.
+  `>= 100` points also require a `method` description.
 
 ## 3. Challenges
 

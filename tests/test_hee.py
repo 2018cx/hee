@@ -301,10 +301,11 @@ class LintTests(unittest.TestCase):
             self.assertEqual(fingerprint(load_problem(a)), fingerprint(load_problem(b)))
 
     def test_score_hours(self) -> None:
-        self.assertEqual(score_hours(11.99), 0)
-        self.assertEqual(score_hours(12.0), 0.5)
-        self.assertEqual(score_hours(24.0), 1.0)
-        self.assertEqual(score_hours(53.0), 2.0)
+        self.assertEqual(score_hours(5.99), 0)
+        self.assertEqual(score_hours(6.0), 1.0)
+        self.assertEqual(score_hours(12.0), 2.0)
+        self.assertEqual(score_hours(24.0), 4.0)
+        self.assertEqual(score_hours(29.0), 4.0)
 
     def test_exists_claims(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -484,6 +485,18 @@ class RepositoryTests(unittest.TestCase):
         collatz = load_record(REPO_ROOT / "problems" / "HEE-0005")
         self.assertEqual((collatz.fmt, collatz.tag, collatz.meta["level"], collatz.is_draft), ("draft", "classic", "3", True))
 
+    def test_docs_pages_generated_and_synced(self) -> None:
+        with tempfile.TemporaryDirectory() as out:
+            build_static_site(REPO_ROOT, Path(out), as_of="2026-12-02T00:00:00Z")
+            for page in ("index.html", "scoring.html", "review.html", "agents.html", "evaluation.html"):
+                doc_file = Path(out) / "docs" / page
+                self.assertTrue(doc_file.is_file(), page)
+            idx = (Path(out) / "docs" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("Human + AI collaboration", idx)
+            self.assertIn('href="scoring.html"', idx)
+            rev = (Path(out) / "docs" / "review.html").read_text(encoding="utf-8")
+            self.assertIn('class="mermaid"', rev)
+
 
 class ScoringTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -500,20 +513,20 @@ class ScoringTests(unittest.TestCase):
         return load_arena_snapshot(self.repo.root, as_of=as_of)
 
     def test_open_problems_accrue_from_merge_time(self) -> None:
-        snap = self.snap("2026-03-04T01:00:00Z")
-        self.assertEqual({p["id"]: p["points"] for p in snap["problems"]}, {"HEE-0001": 3, "HEE-0002": 3})
-        self.assertEqual(board(snap["proposers"]), {"@alice": 3, "@bob": 3})
+        snap = self.snap("2026-03-04T01:00:00Z")  # 73h = 12 full 6h periods
+        self.assertEqual({p["id"]: p["points"] for p in snap["problems"]}, {"HEE-0001": 12, "HEE-0002": 12})
+        self.assertEqual(board(snap["proposers"]), {"@alice": 12, "@bob": 12})
         self.assertEqual(self.snap("2026-02-01T00:00:00Z")["problems"], [])
-        self.assertEqual(snap["totals"]["defense"], {"human": 3, "ai": 3})
+        self.assertEqual(snap["totals"]["defense"], {"human": 12, "ai": 12})
 
     def test_disproof_pays_proposer_and_solver(self) -> None:
         self.repo.write("problems/HEE-0001/counterexample.json", counterexample_json("@dave", EASY_X))
-        self.repo.commit("solve", when="2026-03-03T02:00:00Z")
-        snap = self.snap("2026-03-10T00:00:00Z")
+        self.repo.commit("solve", when="2026-03-03T02:00:00Z")  # 50h = 8 periods
+        snap = self.snap("2026-03-10T00:00:00Z")  # HEE-0002 open 9d = 36 periods
         easy = by_id(snap, "HEE-0001")
-        self.assertEqual((easy["status"], easy["points"], easy["solver"]), ("disproved", 2, "@dave"))
-        self.assertEqual(board(snap["solvers"]), {"@dave": 2})
-        self.assertEqual(board(snap["proposers"]), {"@bob": 9, "@alice": 2})
+        self.assertEqual((easy["status"], easy["points"], easy["solver"]), ("disproved", 8, "@dave"))
+        self.assertEqual(board(snap["solvers"]), {"@dave": 8})
+        self.assertEqual(board(snap["proposers"]), {"@bob": 36, "@alice": 8})
 
     def test_draft_unscored_then_50_50_formalizer_split_and_lean_proof(self) -> None:
         # Day 1: @dave submits a draft (README.md only).
@@ -533,30 +546,30 @@ class ScoringTests(unittest.TestCase):
         retro = by_id(self.snap("2026-03-05T00:00:00Z"), "HEE-0003")
         self.assertEqual((retro["status"], retro["points"]), ("draft", 0))
 
-        # Day 10 (4 days open = 4.0 pts): @dave and @frank split 50 / 50 (2.0 each).
+        # Day 10 (4 days open = 16.0 pts): @dave and @frank split 50 / 50 (8.0 each).
         open_snap = self.snap("2026-03-10T00:00:00Z")
         item = by_id(open_snap, "HEE-0003")
         self.assertEqual(
             (item["status"], item["points"], item["proposer_points"], item["formalizer_points"]),
-            ("open", 4.0, 2.0, 2.0),
+            ("open", 16.0, 8.0, 8.0),
         )
         pboard = board(open_snap["proposers"])
-        self.assertEqual((pboard["@dave"], pboard["@frank"]), (2.0, 2.0))
+        self.assertEqual((pboard["@dave"], pboard["@frank"]), (8.0, 8.0))
         frank_row = next(r for r in open_snap["proposers"] if r["handle"] == "@frank")
         self.assertEqual(frank_row["formalized"], 1)
 
-        # Day 12 (6 days open = 6.0 pts): @carol proves it in Lean -> @dave 3, @frank 3, @carol 6!
+        # Day 12 (6 days open = 24.0 pts): @carol proves it in Lean -> @dave 12, @frank 12, @carol 24!
         self.repo.write("problems/HEE-0003/proof.lean", LEAN_PROOF.format(ident="HEE_0003", solver="@carol"))
         self.repo.commit("prove in lean", when="2026-03-12T00:00:00Z")
         closed_snap = self.snap("2026-03-20T00:00:00Z")
         closed = by_id(closed_snap, "HEE-0003")
         self.assertEqual(
             (closed["status"], closed["points"], closed["proposer_points"], closed["formalizer_points"], closed["solver_points"]),
-            ("proved", 6.0, 3.0, 3.0, 6.0),
+            ("proved", 24.0, 12.0, 12.0, 24.0),
         )
-        self.assertEqual(board(closed_snap["solvers"]), {"@carol": 6.0})
-        # Defense split: @dave is human (+3), @frank used claude-code / opus (+3 AI).
-        self.assertEqual(closed_snap["totals"]["defense"], {"human": 19.0 + 3.0, "ai": 19.0 + 3.0})
+        self.assertEqual(board(closed_snap["solvers"]), {"@carol": 24.0})
+        # Defense split: @dave is human (+12), @frank used claude-code / opus (+12 AI); 19 days * 4 = 76 each for HEE-0001/0002.
+        self.assertEqual(closed_snap["totals"]["defense"], {"human": 76.0 + 12.0, "ai": 76.0 + 12.0})
 
     def test_self_close_blocks_both_proposer_and_formalizer(self) -> None:
         self.repo.add_problem("HEE-0003", DRAFT_README)
@@ -571,7 +584,7 @@ class ScoringTests(unittest.TestCase):
 
     def test_closing_time_uses_pull_request_creation_and_no_cap(self) -> None:
         snap_long = self.snap("2027-06-01T00:00:00Z")
-        self.assertGreater(by_id(snap_long, "HEE-0002")["points"], 365)
+        self.assertGreater(by_id(snap_long, "HEE-0002")["points"], 1800)
 
         self.repo.write("problems/HEE-0001/counterexample.json", counterexample_json("@dave", EASY_X))
         self.repo.commit("solve", when="2026-03-09T00:00:00Z")
@@ -580,7 +593,7 @@ class ScoringTests(unittest.TestCase):
             return_value={"problems/HEE-0001/counterexample.json": parse_iso("2026-03-02T00:00:00Z")},
         ):
             snap = self.snap("2026-03-10T00:00:00Z")
-        self.assertEqual(by_id(snap, "HEE-0001")["points"], 1.0)
+        self.assertEqual(by_id(snap, "HEE-0001")["points"], 4.0)
 
     def test_void_and_classic_levels(self) -> None:
         self.repo.add_problem("HEE-0003", CLASSIC_README, "problem.lean", LEAN_FORMAL.format(ident="HEE_0003"))
@@ -596,10 +609,10 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(by_id(snap, "HEE-0001")["points"], 0)
         self.assertNotIn("@alice", board(snap["proposers"]))
         self.assertNotIn("@ivy", board(snap["solvers"]))
-        # Classic level 2 -> 10 pts to solver, 0 to proposer/formalizer.
+        # Classic level 2 -> 50 pts to solver, 0 to proposer/formalizer.
         self.assertNotIn("@gina", board(snap["proposers"]))
         self.assertNotIn("@frank", board(snap["proposers"]))
-        self.assertEqual(board(snap["solvers"]), {"@hank": 10})
+        self.assertEqual(board(snap["solvers"]), {"@hank": 50})
         self.assertEqual(next(r for r in snap["solvers"] if r["handle"] == "@hank")["classic"], 1)
         self.assertEqual(by_id(snap, "HEE-0003")["proposer_points"], 0)
 
@@ -626,7 +639,7 @@ class ScoringTests(unittest.TestCase):
         self.repo.git("checkout", "-q", "main")
         self.repo.git("merge", "--no-ff", "-q", "-m", "merge", "pr", when="2026-03-02T00:00:00Z")
         added = by_id(self.snap("2026-03-03T00:00:00Z"), "HEE-0003")
-        self.assertEqual((added["opened_at"], added["points"]), ("2026-03-02T00:00:00Z", 1.0))
+        self.assertEqual((added["opened_at"], added["points"]), ("2026-03-02T00:00:00Z", 4.0))
 
     def test_site_build(self) -> None:
         self.repo.add_problem("HEE-0003", DRAFT_README)
@@ -659,7 +672,7 @@ class ScoringTests(unittest.TestCase):
         snap = self.snap("2026-03-03T00:00:00Z")
         self.assertEqual(snap["solvers"], [])
         self.assertEqual(snap["models"][0]["handle"], "hee-baseline")
-        self.assertEqual(snap["models"][0]["points"], 1.0)
+        self.assertEqual(snap["models"][0]["points"], 4.0)
 
         again = run_challenges(self.repo.root, dry_run=True)
         self.assertEqual([r for r in again["rounds"] if r["id"] == "HEE-0002"], [])

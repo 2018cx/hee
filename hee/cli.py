@@ -162,8 +162,8 @@ def _board(title: str, rows: List[Dict[str, Any]], cols: List[str], top: int) ->
 
 def cmd_scores(args: argparse.Namespace) -> int:
     snap = load_arena_snapshot(_find_repo_root(), as_of=args.as_of)
-    print("Points: +1 a day while a formalized original problem stays open (split 50/50 if a second person formalized a draft);")
-    print("solving a formalized classic problem earns the points of its level (5 / 10 / 30).\n")
+    print("Points: +1 every 6 hours (+4/day) while a formalized original problem stays open (split 50/50 if formalized by someone else);")
+    print("solving a formalized classic problem earns the points of its level (20 / 50 / 150).\n")
     _board("Proposers & formalizers", snap["proposers"], ["open", "closed", "formalized"], args.top)
     _board("Solvers", snap["solvers"], ["disproofs", "proofs", "classic"], args.top)
     _board("Models (challenger bot)", snap["models"], ["solved", "classic", "rounds", "survived"], args.top)

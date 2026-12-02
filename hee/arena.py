@@ -1,14 +1,14 @@
 """Scoring, leaderboards, and contamination-filtered benchmark export (v0.4).
 
 * **Draft** (`README.md` only): unscored (`0` points) until someone adds `problem.lean` or `problem.py`.
-* **Original problem** (once formalized): +0.5 points for every full 12 hours it stays open (one point a day),
+* **Original problem** (once formalized): +1 point for every full 6 hours it stays open (four points a day),
   counted from the moment `problem.lean` or `problem.py` lands on `main` until the closing pull request is opened.
   * The proposer side earns those points: if the draft author (`proposer`) and `formalizer` are different people,
     they split the proposer points 50 / 50.
   * Whoever closes the problem (`proof.lean`, `disproof.lean`, `counterexample.json` or `witness.json`) earns the
     full points accumulated.
 * **Classic problem** (known open problem): adding or formalizing it earns 0; solving a formalized classic problem
-  earns the points of its difficulty level (`5`, `10` or `30`).
+  earns the points of its difficulty level (`20`, `50` or `150`).
 * Voided problems and self-closed problems (closed by their own proposer or formalizer) earn nothing.
 """
 
@@ -37,12 +37,12 @@ def iter_problem_dirs(repo_root: Path) -> List[Path]:
     return problem_dirs(repo_root)
 
 
-def periods(hours: float, period_hours: float = 12.0) -> int:
+def periods(hours: float, period_hours: float = 6.0) -> int:
     return max(0, int(hours // period_hours))
 
 
-def score_hours(hours: float, per_period: float = 0.5, period_hours: float = 12.0) -> float:
-    """+0.5 per full 12 hours (a problem closed within 12 hours is worth 0)."""
+def score_hours(hours: float, per_period: float = 1.0, period_hours: float = 6.0) -> float:
+    """+1 per full 6 hours (a problem closed within 6 hours is worth 0)."""
     return periods(hours, period_hours) * per_period
 
 
