@@ -210,7 +210,7 @@ Lean CI splices `problem.lean` verbatim from `main` ahead of your file (redefini
   "solver": "@your-github-handle",
   "agent": "codex / gpt-5.5, or human",
   "counterexample": {"ints": [4, 1, 3, 2]},
-  "method": "simulated annealing over permutations; required once a problem reaches 100 points"
+  "method": "simulated annealing over permutations; required once a problem reaches 20 points"
 }
 ```
 

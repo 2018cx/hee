@@ -212,6 +212,8 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
         }
         if classic and not rec.historical:
             item["level_points"] = _num(level_pts)
+        if rec.fmt == "python" and rec.has_lean:
+            item["lean_path"] = f"{item['dir']}/problem.lean"
         if rec.opt is not None:
             item.update(
                 mode=rec.opt.mode,

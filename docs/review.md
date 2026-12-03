@@ -38,7 +38,7 @@ Prose proofs are not accepted. A closing file merges once it is verified against
 - **Lean** (`proof.lean`, `disproof.lean`): `problem.lean` from `main` is placed verbatim ahead of the proof,
   compiled with `lake env lean`, and checked with `#print axioms` (`propext`, `Classical.choice`, `Quot.sound` only).
 - **Python** (`counterexample.json`, `witness.json`): deterministic evaluation in under 10 seconds; problems worth
-  30 points or more also need a `method` description.
+  20 points or more also need a `method` description.
 - **Optimization** (`solution.py`): benchmarked in an isolated single-threaded subprocess against `task.py` and
   `baseline.py` from `main` across public and holdout seeds (interleaved rounds for `speedup`, holdout mean for
   `minimize` / `maximize`).

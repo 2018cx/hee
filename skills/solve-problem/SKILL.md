@@ -33,7 +33,7 @@ then 10, 20, 30 and 50 from days 10, 20, 30 and 50); closing a **classic** probl
      "solver": "@your-github-handle",
      "agent": "<agent and model, or human>",
      "counterexample": { ... },
-     "method": "how you found it; link code if >= 100 pts"
+     "method": "how you found it; required once a problem reaches 20 pts"
    }
    ```
 4. **For Lean (`problem.lean`)**: start with `/- solver: "@your-github-handle" \n agent: "..." -/`, `import Mathlib`,

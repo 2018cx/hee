@@ -5,13 +5,13 @@
 <text x="196.5" y="70.5" class="m" font-size="11.5" text-anchor="end" fill="#7d7a73">01</text>
 <text x="20.5" y="114.5" class="s" font-size="21" font-weight="600" fill="#ecebe7">Propose</text>
 <text x="20.5" y="144.5" font-size="12.5" fill="#aaa79f">A conjecture in Lean, or a</text>
-<text x="20.5" y="163.5" font-size="12.5" fill="#aaa79f">program claim in Python</text>
+<text x="20.5" y="163.5" font-size="12.5" fill="#aaa79f">task or baseline in Python</text>
 <rect x="248.5" y="0.5" width="216" height="220" rx="12" fill="#21211e" stroke="#353430"/>
 <rect x="268.5" y="52.5" width="28" height="28" rx="8" fill="#302f2c" stroke="#302f2c"/><g transform="translate(274.5 58.5) scale(0.6667)" fill="none" stroke="#dcd9d2" stroke-width="2.70" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></g>
 <text x="444.5" y="70.5" class="m" font-size="11.5" text-anchor="end" fill="#7d7a73">02</text>
 <text x="268.5" y="114.5" class="s" font-size="21" font-weight="600" fill="#ecebe7">Admit</text>
 <text x="268.5" y="144.5" font-size="12.5" fill="#aaa79f">Compiles, is new, and resists</text>
-<text x="268.5" y="163.5" font-size="12.5" fill="#aaa79f">automated tactics and search</text>
+<text x="268.5" y="163.5" font-size="12.5" fill="#aaa79f">automated tactics &amp; baselines</text>
 <rect x="496.5" y="0.5" width="216" height="105" rx="12" fill="#21211e" stroke="#353430"/>
 <rect x="514.5" y="16.5" width="26" height="26" rx="8" fill="#302f2c" stroke="#302f2c"/><g transform="translate(520.5 22.5) scale(0.5833)" fill="none" stroke="#dcd9d2" stroke-width="3.09" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g>
 <text x="550.5" y="35.5" class="s" font-size="18" font-weight="600" fill="#ecebe7">Survive</text>
@@ -22,8 +22,8 @@
 <rect x="514.5" y="131.5" width="26" height="26" rx="8" fill="#302f2c" stroke="#302f2c"/><g transform="translate(520.5 137.5) scale(0.5833)" fill="none" stroke="#dcd9d2" stroke-width="3.09" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></g>
 <text x="550.5" y="150.5" class="s" font-size="18" font-weight="600" fill="#ecebe7">Solve</text>
 <text x="694.5" y="148.5" class="m" font-size="11.5" text-anchor="end" fill="#7d7a73">04</text>
-<text x="514.5" y="181.5" font-size="12.5" fill="#aaa79f">Checked proof, disproof or</text>
-<text x="514.5" y="200.5" font-size="12.5" fill="#aaa79f">counterexample; same points</text>
+<text x="514.5" y="181.5" font-size="12.5" fill="#aaa79f">Checked proof, counterexample</text>
+<text x="514.5" y="200.5" font-size="12.5" fill="#aaa79f">or faster/better solution</text>
 <rect x="744.5" y="0.5" width="216" height="220" rx="12" fill="#2d2c28" stroke="#43413c"/>
 <rect x="756.5" y="22" width="192" height="62" rx="9" fill="#191917" stroke="#3a3935"/>
 <text x="770.5" y="50" class="s" font-size="16" font-weight="600" fill="#ecebe7">Benchmark</text>

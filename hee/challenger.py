@@ -55,6 +55,41 @@ def _milestone(age_days: float, schedule: List[int]) -> Optional[int]:
     return max(passed) if passed else None
 
 
+def _format_opt_closing(code: str, bot: str, agent: str, method: str) -> str:
+    """Place `__future__` imports first, stamp `SOLVER` / `AGENT` / `METHOD`, and strip duplicate metadata assignments."""
+    import ast as _ast
+
+    futures: List[str] = []
+    kept: List[str] = []
+    lines = code.splitlines()
+    try:
+        tree = _ast.parse(code)
+        skip_lines = set()
+        for node in tree.body:
+            if isinstance(node, _ast.ImportFrom) and node.module == "__future__":
+                for ln in range(node.lineno, (node.end_lineno or node.lineno) + 1):
+                    futures.append(lines[ln - 1])
+                    skip_lines.add(ln)
+            elif (
+                isinstance(node, _ast.Assign)
+                and len(node.targets) == 1
+                and isinstance(node.targets[0], _ast.Name)
+                and node.targets[0].id in ("SOLVER", "AGENT", "METHOD")
+            ):
+                for ln in range(node.lineno, (node.end_lineno or node.lineno) + 1):
+                    skip_lines.add(ln)
+        kept = [ln for idx, ln in enumerate(lines, 1) if idx not in skip_lines]
+    except SyntaxError:
+        kept = lines
+    prefix = ("\n".join(futures) + "\n\n") if futures else ""
+    header = (
+        f'SOLVER = "{bot}"\n'
+        f"AGENT = {json.dumps(agent)}\n"
+        f"METHOD = {json.dumps(method or 'HEE challenger round')}\n\n"
+    )
+    return prefix + header + "\n".join(kept).strip() + "\n"
+
+
 def _load(path: Path) -> Dict[str, Any]:
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
@@ -236,7 +271,10 @@ def run_challenges(
                             entry.update(result="unverified", detail="GPU runtime skipped on CPU challenger")
                         elif ans.get("found") and isinstance(ans.get("code"), str) and ans["code"].strip():
                             method = str(ans.get("method", ""))[:500]
-                            res = evaluate_optimize_solution(rec.opt, ans["code"], f"{rec.id} challenger")
+                            try:
+                                res = evaluate_optimize_solution(rec.opt, ans["code"], f"{rec.id} challenger")
+                            except ValueError as exc:
+                                res = {"is_valid_solution": False, "detail": str(exc)}
                             if res.get("is_valid_solution"):
                                 opt_code = ans["code"].strip()
                                 entry.update(result="solved", detail=res.get("detail", method))
@@ -279,12 +317,9 @@ def run_challenges(
             agent = f"{name} (HEE challenger, " + (f"day {milestone})" if isinstance(milestone, int) else "candidate round)")
             if opt_code is not None:
                 if not dry_run and not rec.closing_files():
-                    header = (
-                        f'SOLVER = "{BOT}"\n'
-                        f"AGENT = {json.dumps(agent)}\n"
-                        f"METHOD = {json.dumps(method or 'HEE challenger round')}\n\n"
+                    (rec.dir / "solution.py").write_text(
+                        _format_opt_closing(opt_code, BOT, agent, method or "HEE challenger round"), encoding="utf-8"
                     )
-                    (rec.dir / "solution.py").write_text(header + opt_code + "\n", encoding="utf-8")
                 summary["solved"].append({"id": item["id"], "by": name})
                 break
             if proof is not None:

@@ -280,6 +280,7 @@ class LintTests(unittest.TestCase):
             'proposer: "@a"\ntag: classic',
             'proposer: "@a"\ntag: classic\nsource: "x"\nsource_id: "bad id"\nlevel: 2',
             'proposer: "@a"\ntag: classic\nsource: "x"\nsource_id: "erdos:1"',
+            'proposer: "@a"\ntag: classic\nsource: "x"\nsource_id: "erdos:1"\nlevel: 3',
             'proposer: "@a"\ntag: classic\nsource: "x"\nsource_id: "erdos:1"\nlevel: 4',
         ):
             with self.subTest(bad_fm=bad_fm), tempfile.TemporaryDirectory() as tmp:
@@ -1349,6 +1350,61 @@ class OptimizeTests(unittest.TestCase):
             cand_py.write_text(sol_src, encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(cli_main(["verify", str(rel_dir / "problems/opt-0001"), str(cand_py)]), 0)
+
+    def test_triage_restatement_site_lean_copy_and_challenger_optimize(self) -> None:
+        # 1. Triage blocks auto-merge on Lean restatements of existing Python problems and unformalized drafts.
+        with tempfile.TemporaryDirectory() as tmp:
+            rdir = Path(tmp) / "repo"
+            rdir.mkdir()
+            repo = GitRepo(rdir)
+            repo.add_problem("py-prob", HARD_README, "problem.py", HARD_PY)
+            repo.add_problem("draft-prob", DRAFT_README)
+            repo.write("problems/opt-prob/README.md", OPT_MIN_README)
+            repo.write("problems/opt-prob/task.py", OPT_MIN_TASK)
+            repo.write("problems/opt-prob/baseline.py", OPT_MIN_BASE)
+            repo.write("hee.json", json.dumps({"challenger": {"models": ["gpt-test"]}}))
+            repo.commit("main", when="2026-03-01T00:00:00Z")
+
+            labels, elig, needs_lean = _classify_pr_files(
+                repo.root, "o/r", "sha", [{"filename": "problems/py-prob/problem.lean", "status": "added"}], "carol"
+            )
+            self.assertFalse(elig)
+            self.assertTrue(needs_lean)
+            self.assertIn("needs-review", labels)
+
+            _, elig_draft_proof, _ = _classify_pr_files(
+                repo.root, "o/r", "sha", [{"filename": "problems/draft-prob/proof.lean", "status": "added"}], "carol"
+            )
+            self.assertFalse(elig_draft_proof)
+
+            # 2. Static site copies problem.lean restatement alongside problem.py.
+            repo.write("problems/py-prob/problem.lean", LEAN_FORMAL.format(ident="HEE.py_prob"))
+            repo.commit("add restatement", when="2026-03-02T00:00:00Z")
+            site_out = Path(tmp) / "site"
+            build_static_site(repo.root, site_out, as_of="2026-03-08T00:00:00Z")
+            self.assertTrue((site_out / "problems/py-prob/problem.py").is_file())
+            self.assertTrue((site_out / "problems/py-prob/problem.lean").is_file())
+
+            # 3. Challenger optimize round: broken model code records "survived" (not "skipped"); valid __future__ code closes cleanly.
+            bad_ans = {"found": True, "code": "import os\ndef solve(inp): return 1 / 0\n", "method": "bad", "flag": None}
+            with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "test"}), \
+                    mock.patch("hee.llm.chat_json", return_value=bad_ans):
+                run_challenges(repo.root, only=["opt-prob"], use_models=True)
+            rounds = json.loads((repo.root / "challenges/opt-prob.json").read_text(encoding="utf-8"))["rounds"]
+            self.assertEqual(rounds[-1]["result"], "survived")
+            self.assertFalse((repo.root / "problems/opt-prob/solution.py").exists())
+
+            # Reset round log and test valid __future__ + duplicate SOLVER stripping
+            (repo.root / "challenges/opt-prob.json").unlink()
+            good_code = 'from __future__ import annotations\nSOLVER = "@wrong"\ndef solve(inp):\n    return [0.9 * x for x in inp]\n'
+            good_ans = {"found": True, "code": good_code, "method": "shrinkage", "flag": None}
+            with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "test"}), \
+                    mock.patch("hee.llm.chat_json", return_value=good_ans):
+                summary = run_challenges(repo.root, only=["opt-prob"], use_models=True)
+            self.assertEqual(summary["solved"], [{"id": "opt-prob", "by": "gpt-test"}])
+            rec = load_record(repo.root / "problems/opt-prob")
+            info = read_closer(rec, repo.root / "problems/opt-prob/solution.py")
+            self.assertEqual((info["outcome"], info["solver"]), ("solved", "@hee-challenger"))
 
 
 if __name__ == "__main__":

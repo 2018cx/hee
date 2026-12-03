@@ -19,12 +19,12 @@ The tier is how long the problem survived; for an open problem it is the tier re
 | **Original** | the problem's points | the problem's points when closed |
 | **Classic** *(known open problem)* | 0 | 20 or 50 by difficulty level |
 
-- **Clock.** Starts when `problem.lean` or `problem.py` is merged into `main` and stops when the first valid closing
+- **Clock.** Starts when `problem.lean`, `problem.py`, or `task.py` + `baseline.py` is merged into `main` and stops when the first valid closing
   file is merged. Times are git merge times, the same on the command line and on the website; nothing typed into a
   file counts. Points are counted every 12 hours; a problem closed within 12 hours is worth 0.
 - **Drafts.** A plain-text `README.md` claims an idea but earns nothing until someone formalizes it. If the
   formalizer is another person, both the author and the formalizer are credited with the problem's points.
-- **Both outcomes count.** The proposer keeps the points whether the statement is later proved or disproved.
+- **All valid outcomes count.** The proposer keeps the points whether the problem is later proved, disproved, or solved.
 - **Holding back a solution** pays only at the next step (day 5, 10, 20, 30 or 50) and only if nobody else, including the
   challenger, closes the problem first; there is no other rule against it.
 - **Void and self-close.** A voided problem earns 0 for everyone, and so does a problem closed by its own proposer

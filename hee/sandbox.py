@@ -49,7 +49,7 @@ ID_MAX_LEN = 64
 HANDLE_RE = re.compile(r"@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
 TAGS = ("original", "classic")
-LEVELS = ("1", "2", "3")
+LEVELS = ("1", "2")
 CLAIMS = ("forall", "exists")
 PAYLOAD_KEYS = ("counterexample", "witness", "solution")
 
@@ -220,7 +220,7 @@ def validate_meta(meta: Dict[str, Any], where: str) -> Dict[str, Any]:
                 raise ValueError(f"{where}: classic problems must set {key} (source, source_id, level).")
         meta["level"] = str(meta["level"]).strip()
         if meta["level"] not in LEVELS:
-            raise ValueError(f"{where}: level must be 1, 2 or 3, got {meta['level']!r}.")
+            raise ValueError(f"{where}: level must be 1 or 2, got {meta['level']!r}.")
         if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*:[A-Za-z0-9._/-]+", str(meta["source_id"])):
             raise ValueError(f"{where}: source_id must look like 'erdos:123' or 'oeis:A000045'.")
     if tag == "original" and meta.get("imported"):

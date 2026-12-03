@@ -161,7 +161,7 @@ def _classify_pr_files(
             main_dir = repo_root / "problems" / pid
             if main_dir.is_dir():
                 mrec = load_record(main_dir, include_formal=False)
-                if mrec.tag == "classic":
+                if mrec.tag == "classic" or mrec.historical:
                     labels.add("classic")
                     labels.add("needs-review")
                     eligible = False
@@ -169,11 +169,18 @@ def _classify_pr_files(
                     labels.add("gpu")
                     labels.add("needs-review")
                     eligible = False
+                # A Lean restatement added to an existing Python problem requires maintainer fidelity review.
+                if fname == "problem.lean" and (main_dir / "problem.py").is_file():
+                    labels.add("needs-review")
+                    eligible = False
         elif fname in CLOSER_FILES:
             labels.add("solution")
-            if fname == SOLUTION_FILE:
-                main_dir = repo_root / "problems" / pid
-                if main_dir.is_dir() and load_record(main_dir, include_formal=False).runtime == "gpu":
+            main_dir = repo_root / "problems" / pid
+            if not main_dir.is_dir():
+                labels.add("needs-review")
+                eligible = False
+            elif fname == SOLUTION_FILE:
+                if load_record(main_dir, include_formal=False).runtime == "gpu":
                     labels.add("gpu")
                     labels.add("needs-review")
                     eligible = False
@@ -184,6 +191,10 @@ def _classify_pr_files(
             elif fname.endswith(".json") and eligible and author:
                 ok, _ = verify_machine_closing(repo_root, pid, fname, _fetch(repo, path, sha), author)
                 if not ok:
+                    eligible = False
+            elif fname.endswith(".lean"):
+                mrec_full = load_record(main_dir)
+                if mrec_full.is_draft or mrec_full.closing_files():
                     eligible = False
     return labels, eligible, needs_lean
 
