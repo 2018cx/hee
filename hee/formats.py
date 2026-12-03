@@ -322,7 +322,7 @@ def read_closer(rec: Record, path: Path, run_lean: bool = False, run_bench: bool
     info: Dict[str, Any] = {"outcome": outcome, "machine": True, "path": path, "kind": path.name}
     if path.suffix == ".json":
         assert rec.py is not None
-        res = read_solution(rec.py, path)
+        res = read_solution(rec.py, path, run_eval=run_bench)
         info.update(solver=res["solver"], agent=res["agent"], method=res["method"], payload=res["solution"], eval=res["eval"])
         return info
     src = path.read_text(encoding="utf-8")

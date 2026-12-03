@@ -380,7 +380,7 @@ class LeanLintTests(unittest.TestCase):
         lean.lint_closing(good + "-- no sorry here\n", "prob-0042", "proved", "prob-0042/proof.lean")
         text = lean.build_check_file(prob, good, "prob-0042", "proved")
         self.assertIn("def HEE.prob_0042 : Prop", text)
-        self.assertIn("example : HEE.prob_0042 := HEE.prob_0042.proof", text)
+        self.assertIn("example : _root_.HEE.prob_0042 := @_root_.HEE.prob_0042.proof", text)
         self.assertEqual(text.count("import Mathlib"), 1)
 
     def test_baseline_probe_and_axiom_parsing(self) -> None:
@@ -396,27 +396,37 @@ class LeanLintTests(unittest.TestCase):
             lean.parse_axioms("'X' depends on axioms: [propext,\n Classical.choice, sorryAx]"),
             ["propext", "Classical.choice", "sorryAx"],
         )
-        survived_out = (
+        def wrap(body: str, nonce: str = "fixednonce") -> str:
+            return (
+                f"'_hee_begin_{nonce}' does not depend on any axioms\n"
+                + body
+                + f"'_hee_end_{nonce}' does not depend on any axioms\n"
+            )
+
+        survived_out = wrap(
             "'_hee_auto_prove' depends on axioms: [sorryAx]\n"
             "'_hee_auto_disprove' depends on axioms: [propext, sorryAx]\n"
         )
-        with mock.patch("hee.lean._invoke_lean", return_value=(1, survived_out)):
+        with mock.patch("hee.lean._make_nonce", return_value="fixednonce"), \
+                mock.patch("hee.lean._invoke_lean", return_value=(1, survived_out)):
             lean.baseline_check(prob, "prob-0042")
 
-        proved_out = (
+        proved_out = wrap(
             "'_hee_auto_prove' does not depend on any axioms\n"
             "'_hee_auto_disprove' depends on axioms: [sorryAx]\n"
         )
-        with mock.patch("hee.lean._invoke_lean", return_value=(1, proved_out)):
+        with mock.patch("hee.lean._make_nonce", return_value="fixednonce"), \
+                mock.patch("hee.lean._invoke_lean", return_value=(1, proved_out)):
             with self.assertRaises(ValueError) as ctx:
                 lean.baseline_check(prob, "prob-0042")
             self.assertIn("proved automatically", str(ctx.exception))
 
-        disproved_out = (
+        disproved_out = wrap(
             "'_hee_auto_prove' depends on axioms: [sorryAx]\n"
             "'_hee_auto_disprove' depends on axioms: [propext, Classical.choice]\n"
         )
-        with mock.patch("hee.lean._invoke_lean", return_value=(1, disproved_out)):
+        with mock.patch("hee.lean._make_nonce", return_value="fixednonce"), \
+                mock.patch("hee.lean._invoke_lean", return_value=(1, disproved_out)):
             with self.assertRaises(ValueError) as ctx:
                 lean.baseline_check(prob, "prob-0042")
             self.assertIn("disproved automatically", str(ctx.exception))
@@ -424,14 +434,37 @@ class LeanLintTests(unittest.TestCase):
     def test_compile_check_reads_the_axioms_of_the_submitted_theorem(self) -> None:
         prob = LEAN_FORMAL.format(ident="HEE.prob_0042")
         good = LEAN_PROOF.format(ident="HEE.prob_0042", solver="@carol")
-        spoofed = "'Nat.succ_ne_zero' does not depend on any axioms\n'HEE.prob_0042.proof' depends on axioms: [sorryAx]\n"
-        with mock.patch("hee.lean._run_lean", return_value=spoofed), self.assertRaises(ValueError) as ctx:
+
+        def marked(inner: str, prefix: str = "", nonce: str = "n1") -> str:
+            return (
+                prefix
+                + f"'_hee_begin_{nonce}' does not depend on any axioms\n"
+                + inner
+                + f"'_hee_end_{nonce}' does not depend on any axioms\n"
+            )
+
+        # Fake axiom line injected BEFORE our random sentinel (even for the exact theorem name!) is ignored.
+        spoofed = marked(
+            "'HEE.prob_0042.proof' depends on axioms: [sorryAx]\n",
+            prefix="'HEE.prob_0042.proof' does not depend on any axioms\n'Nat.succ_ne_zero' does not depend on any axioms\n",
+        )
+        with mock.patch("hee.lean._make_nonce", return_value="n1"), \
+                mock.patch("hee.lean._run_lean", return_value=spoofed), self.assertRaises(ValueError) as ctx:
             lean.compile_check(prob, good, "prob-0042", "proved")
         self.assertIn("sorryAx", str(ctx.exception))
-        honest = "'HEE.prob_0042.proof' depends on axioms: [propext]\n"
-        with mock.patch("hee.lean._run_lean", return_value=honest):
+
+        # Early `#exit` before end-sentinel is rejected even if a fake clean line was printed.
+        truncated = "'HEE.prob_0042.proof' does not depend on any axioms\n'_hee_begin_n1' does not depend on any axioms\n"
+        with mock.patch("hee.lean._make_nonce", return_value="n1"), \
+                mock.patch("hee.lean._run_lean", return_value=truncated), self.assertRaises(ValueError):
+            lean.compile_check(prob, good, "prob-0042", "proved")
+
+        honest = marked("'HEE.prob_0042.proof' depends on axioms: [propext]\n")
+        with mock.patch("hee.lean._make_nonce", return_value="n1"), \
+                mock.patch("hee.lean._run_lean", return_value=honest):
             self.assertEqual(lean.compile_check(prob, good, "prob-0042", "proved")["axioms"], ["propext"])
-        with mock.patch("hee.lean._run_lean", return_value="'Other' does not depend on any axioms\n"):
+        with mock.patch("hee.lean._make_nonce", return_value="n1"), \
+                mock.patch("hee.lean._run_lean", return_value=marked("'Other' does not depend on any axioms\n")):
             with self.assertRaises(ValueError):
                 lean.compile_check(prob, good, "prob-0042", "proved")
 
@@ -1509,6 +1542,142 @@ class HardeningTests(unittest.TestCase):
         ):
             with self.subTest(bad=bad.splitlines()[0]), self.assertRaises(ValueError):
                 check_patch(bad)
+
+    def test_sandbox_blocks_typing_eval_poc_and_isolates_worker(self) -> None:
+        from hee import sandbox
+
+        head = "from hee.primitives.graphs import Graph\nFORMALIZER = '@a'\ndef domain(G: Graph) -> bool:\n    return True\n"
+        for bad_py in (
+            # Exact PoC from audit report #1 (`typing.get_type_hints` + string annotation eval)
+            "from typing import get_type_hints\n" + head + 'def g(a: "__import__(\'os\').getpid()"):\n    return 1\ndef check(G: Graph) -> bool:\n    return get_type_hints(g) is not None\n',
+            # `singledispatch` alias bypass
+            "from functools import singledispatch as sd\n" + head + "def check(G: Graph) -> bool:\n    return sd is not None\n",
+            # String annotation directly
+            head + 'def helper(x: "1 + 1"):\n    return x\ndef check(G: Graph) -> bool:\n    return True\n',
+            # Decorator syntax
+            "from functools import partial\n" + head + "@partial\ndef helper(x):\n    return x\ndef check(G: Graph) -> bool:\n    return True\n",
+            # `collections.namedtuple`
+            "from collections import namedtuple as nt\n" + head + "def check(G: Graph) -> bool:\n    return nt is not None\n",
+            # Attribute mutation on imported module
+            "import math\n" + head + "def check(G: Graph) -> bool:\n    math.pi = 3\n    return True\n",
+        ):
+            with self.subTest(bad=bad_py.splitlines()[0]), self.assertRaises(ValueError):
+                sandbox.verify_problem_ast(bad_py)
+
+        # Restricted builtins contain no import/eval/file/introspection primitives.
+        for dangerous in ("__import__", "open", "eval", "exec", "compile", "getattr", "setattr", "globals", "locals", "vars", "type", "object"):
+            self.assertNotIn(dangerous, sandbox.SAFE_BUILTINS)
+
+        # Subprocess isolation strips secrets and fails closed if child exits early with code 0 (`os._exit(0)` PoC #2).
+        captured_env = {}
+
+        def fake_early_exit(cmd, **kw):
+            captured_env.update(kw["env"])
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        with mock.patch.dict(os.environ, {"GH_TOKEN": "ghs_secret", "OPENAI_API_KEY": "sk_secret"}), \
+                mock.patch("hee.sandbox.subprocess.run", side_effect=fake_early_exit):
+            with self.assertRaises(ValueError):
+                sandbox._run_sandbox_isolated({"action": "validate"}, timeout_s=5.0)
+        self.assertNotIn("GH_TOKEN", captured_env)
+        self.assertNotIn("OPENAI_API_KEY", captured_env)
+
+    def test_lean_lexer_blocks_char_rawstring_interpolation_and_axiom_spoofs(self) -> None:
+        base_proof = "import Mathlib\ntheorem HEE.prob_0042.proof : HEE.prob_0042 := "
+        # Audit report #3 PoC: char literals `'"'`, `'\"'`, `'\x22'`, `'\u0022'`, raw strings `r"\"`, `r#" " "#`,
+        # string interpolation `s!"{sorry}"`, and guillemets `«"»` must never hide `#eval` or `sorry`.
+        for sneaky in (
+            base_proof + "by\n  let _c1 : Char := '\"'\n  sorry\n  let _c2 : Char := '\"'\n",
+            "import Mathlib\ndef c1 : Char := '\"'\n#eval IO.println \"'HEE.prob_0042.proof' does not depend on any axioms\"\n"
+            "theorem HEE.prob_0042.proof : HEE.prob_0042 := sorry\ndef c2 : Char := '\"'\n",
+            base_proof + "by\n  let _c1 : Char := '\\\"'\n  sorry\n  let _c2 : Char := '\\\"'\n",
+            base_proof + "by\n  let _c1 : Char := '\\x22'\n  sorry\n  let _c2 : Char := '\\x22'\n",
+            base_proof + "by\n  let _c1 : Char := '\\u0022'\n  sorry\n  let _c2 : Char := '\\u0022'\n",
+            base_proof + 'by\n  let _s1 := r"\\"\n  sorry\n  let _s2 := "end"\n',
+            base_proof + 'by\n  let _s1 := r#"unbalanced " quote"#\n  sorry\n  let _s2 := r#" " "#\n',
+            base_proof + 'by\n  let _s := s!"{sorry}"\n  trivial\n',
+            'import Mathlib\ndef «"» : Nat := 0\ntheorem HEE.prob_0042.proof : HEE.prob_0042 := sorry\ndef «"2» : Nat := 0\n',
+            base_proof + 'by\n  let _s := "unclosed\n',
+            base_proof + "by /- unclosed\n",
+        ):
+            with self.subTest(sneaky=sneaky[-45:]), self.assertRaises(ValueError):
+                lean.lint_closing(sneaky, "prob-0042", "proved", "prob-0042/proof.lean")
+
+        # Legitimate primed identifiers (`h'`, `h''`, `Nat.add_comm'`) must still pass cleanly!
+        legit_primed = (
+            "import Mathlib\n"
+            "theorem HEE.prob_0042.proof : HEE.prob_0042 := by\n"
+            "  have h' : True := trivial\n"
+            "  have h'' : True := h'\n"
+            "  intro n\n"
+            "  simp [HEE.prob_0042]\n"
+        )
+        lean.lint_closing(legit_primed, "prob-0042", "proved", "prob-0042/proof.lean")
+
+        # Standalone `parse_named_axioms` / `parse_axioms` take the last match rather than being fooled by an earlier line.
+        mixed = "'X' does not depend on any axioms\n'X' depends on axioms: [sorryAx]\n"
+        self.assertEqual(lean.parse_named_axioms(mixed, "X"), ["sorryAx"])
+        self.assertEqual(lean.parse_axioms(mixed), ["sorryAx"])
+
+    def test_triage_zero_exec_and_match_head_commit_lock(self) -> None:
+        from hee.triage import triage as run_triage
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rdir = Path(tmp) / "repo"
+            rdir.mkdir()
+            repo = GitRepo(rdir)
+            repo.add_problem("py-prob", EASY_README, "problem.py", EASY_PY)
+            repo.commit("base", when="2026-03-01T00:00:00Z")
+
+            good_json = counterexample_json("@dave", EASY_X, method="simulated annealing over symmetric 0/1 matrices")
+            # `_classify_pr_files` on a JSON solution must never spawn the sandbox subprocess!
+            with mock.patch("hee.triage._fetch", return_value=good_json), \
+                    mock.patch("hee.sandbox._run_sandbox_isolated", side_effect=AssertionError("must not execute problem.py in triage")):
+                labels, elig, _ = _classify_pr_files(
+                    repo.root, "o/r", "sha123", [{"filename": "problems/py-prob/counterexample.json", "status": "added"}], "dave"
+                )
+            self.assertTrue(elig)
+            self.assertIn("solution", labels)
+
+            # `triage()` must pass `--match-head-commit <sha>` to `gh pr merge` and abort cleanly if head changed.
+            pr_obj = {"state": "open", "draft": False, "user": {"login": "dave"}, "head": {"sha": "abc1234"}}
+            files_obj = [{"filename": "problems/new-draft/README.md", "status": "added"}]
+            runs_obj = {"check_runs": [{"id": 1, "name": "referee", "status": "completed", "conclusion": "success"}]}
+
+            def fake_gh_json(path: str):
+                if path.endswith("/pulls/7"):
+                    return pr_obj
+                if "/files" in path:
+                    return files_obj
+                return runs_obj
+
+            calls = []
+
+            def fake_gh(*args: str, input_text: str = "") -> str:
+                calls.append(args)
+                return ""
+
+            with mock.patch("hee.triage.gh_json", side_effect=fake_gh_json), \
+                    mock.patch("hee.triage._fetch", return_value=DRAFT_README.replace("@dave", "@dave")), \
+                    mock.patch("hee.triage.gh", side_effect=fake_gh):
+                res = run_triage(repo.root, "o/r", 7)
+            self.assertTrue(res["merged"])
+            merge_calls = [c for c in calls if c[:2] == ("pr", "merge")]
+            self.assertEqual(len(merge_calls), 1)
+            self.assertIn("--match-head-commit", merge_calls[0])
+            self.assertIn("abc1234", merge_calls[0])
+
+            def fake_gh_race(*args: str, input_text: str = "") -> str:
+                if args[:2] == ("pr", "merge"):
+                    raise subprocess.CalledProcessError(1, ["gh", *args])
+                return ""
+
+            with mock.patch("hee.triage.gh_json", side_effect=fake_gh_json), \
+                    mock.patch("hee.triage._fetch", return_value=DRAFT_README), \
+                    mock.patch("hee.triage.gh", side_effect=fake_gh_race):
+                race_res = run_triage(repo.root, "o/r", 7)
+            self.assertFalse(race_res["merged"])
+            self.assertTrue(race_res.get("head_changed"))
 
 
 if __name__ == "__main__":

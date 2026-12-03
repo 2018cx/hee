@@ -1,13 +1,13 @@
 """Pull-request triage and automated admission (`.github/workflows/triage.yml`).
 
-Security model: this code always runs from `main` and never executes untrusted code from a pull request.
-`Referee` and `Lean` run in isolated read-only `pull_request` runners. Once they succeed on a pull
-request's head commit:
+Security model: this code always runs from `main` and never executes problem or solution code (neither from a pull
+request nor from `main`). `Referee` and `Lean` run in isolated read-only `pull_request` runners. Once they succeed on a
+pull request's exact head commit (`--match-head-commit`):
 
 * **Drafts**, **Lean problems and formalizations**, and **all valid closing files** (`proof.lean`,
   `disproof.lean`, `counterexample.json`, `witness.json`, `solution.py`) are merged automatically.
 * **Executable problem code** (`problem.py`, `task.py`, `baseline.py`) is labeled `executable` + `needs-review`
-  and waits for a maintainer: once merged it runs inside the site build and the challenger, so a person reads it first.
+  and waits for a maintainer: once merged it runs inside the challenger, so a person reads it first.
 * **Classic problem additions / formalizations** and **framework changes** get labeled (`classic`,
   `needs-review`, `framework`) and wait for a maintainer.
 * Optional AI review (`--ai-review`) can be triggered manually on any pull request.
@@ -16,6 +16,7 @@ request's head commit:
 from __future__ import annotations
 
 import base64
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -23,7 +24,7 @@ import subprocess
 import tempfile
 from typing import Any, Dict, List, Set, Tuple
 
-from hee.arena import load_arena_snapshot
+from hee.arena import parse_steps, score_hours
 from hee.config import is_maintainer, load_config
 from hee.formats import (
     ALL_FORMAL_FILES,
@@ -33,14 +34,16 @@ from hee.formats import (
     README_FILE,
     SOLUTION_FILE,
     TASK_FILE,
+    Record,
     load_record,
     read_closer,
 )
+from hee.history import added_commits
 from hee.optimize import parse_solution_meta
 from hee.sandbox import ID_RE, parse_front_matter
 
 MARKER = "<!-- hee-triage -->"
-# Formal files that are Python code executed by trusted workflows on `main` (site build, challenger) once merged.
+# Formal files that are Python code executed by workflows on `main` (challenger) once merged.
 EXECUTABLE_FILES = ("problem.py", TASK_FILE, BASELINE_FILE)
 
 
@@ -61,8 +64,34 @@ def _same(a: str, b: str) -> bool:
     return a.lstrip("@").lower() == b.lstrip("@").lower()
 
 
-def verify_machine_closing(repo_root: Path, pid: str, cname: str, text: str, author: str) -> Tuple[bool, str]:
-    """Verify a submitted Python closing JSON (`counterexample.json` or `witness.json`) against `main`."""
+def _open_problem_points(repo_root: Path, rec: Record, cfg: Dict[str, Any]) -> float:
+    """Compute an open original problem's current points purely from git commit timestamps (zero code execution)."""
+    if rec.tag != "original" or rec.historical or rec.formal_path is None:
+        return 0.0
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    commits = added_commits(repo_root)
+    opened = commits.get(rec.formal_path.relative_to(repo_root).as_posix(), (now, ""))[0]
+    if rec.opt is not None:
+        base_dt = commits.get(rec.opt.baseline_path.relative_to(repo_root).as_posix(), (now, ""))[0]
+        opened = max(opened, base_dt)
+    hours = max(0.0, (now - opened).total_seconds() / 3600.0)
+    return score_hours(hours, float(cfg["points_per_period"]), float(cfg["period_hours"]), parse_steps(cfg["point_steps"]))
+
+
+def _check_closing_policy(repo_root: Path, rec: Record, solver: str, method: str, author: str, field_hint: str) -> Tuple[bool, str]:
+    cfg = load_config(repo_root)
+    if not _same(solver, author) and not is_maintainer(cfg, author):
+        return False, f"solver {solver} must be the pull-request author @{author}."
+    if rec.tag == "original" and (_same(solver, rec.proposer) or (rec.formalizer and _same(solver, rec.formalizer))):
+        return False, "you cannot close a problem you proposed or formalized."
+    pts = _open_problem_points(repo_root, rec, cfg)
+    if pts >= float(cfg["method_required_from"]) and len(method or "") < 20:
+        return False, f"{rec.id} is worth {pts:g} points; add a {field_hint} explaining how you found it."
+    return True, ""
+
+
+def verify_json_closing_static(repo_root: Path, pid: str, cname: str, text: str, author: str) -> Tuple[bool, str]:
+    """Pure static/schema check on `counterexample.json` / `witness.json` without executing `problem.py` (`Referee` runs it)."""
     pdir = repo_root / "problems" / pid
     if not pdir.is_dir():
         return False, f"{pid} is not a problem on main."
@@ -71,23 +100,39 @@ def verify_machine_closing(repo_root: Path, pid: str, cname: str, text: str, aut
         return False, f"{pid} is still an unformalized draft."
     if rec.closing_files():
         return False, f"{pid} is already closed."
-    cfg = load_config(repo_root)
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp) / cname
         tmp_path.write_text(text, encoding="utf-8")
         try:
-            info = read_closer(rec, tmp_path)
+            info = read_closer(rec, tmp_path, run_bench=False)
         except Exception as exc:  # noqa: BLE001
             return False, f"{pid}/{cname}: {exc}"
-    if not _same(info["solver"], author) and not is_maintainer(cfg, author):
-        return False, f"solver {info['solver']} must be the pull-request author @{author}."
-    if rec.tag == "original" and (_same(info["solver"], rec.proposer) or (rec.formalizer and _same(info["solver"], rec.formalizer))):
-        return False, "you cannot close a problem you proposed or formalized."
-    snap = load_arena_snapshot(repo_root)
-    item = next((p for p in snap["problems"] if p["id"] == pid), None)
-    threshold = float(cfg["method_required_from"])
-    if item and item.get("tag") == "original" and not item.get("historical") and item["points"] >= threshold and len(info.get("method", "")) < 20:
-        return False, f"{pid} is worth {item['points']:g} points; add a 'method' field explaining how you found it."
+    ok, err = _check_closing_policy(repo_root, rec, info["solver"], info.get("method", ""), author, "'method' field")
+    if not ok:
+        return False, err
+    return True, f"{pid}/{cname}: static checks passed for {info['solver']}."
+
+
+def verify_machine_closing(repo_root: Path, pid: str, cname: str, text: str, author: str) -> Tuple[bool, str]:
+    """Verify a submitted Python closing JSON (`counterexample.json` or `witness.json`) in an isolated subprocess."""
+    pdir = repo_root / "problems" / pid
+    if not pdir.is_dir():
+        return False, f"{pid} is not a problem on main."
+    rec = load_record(pdir)
+    if rec.is_draft:
+        return False, f"{pid} is still an unformalized draft."
+    if rec.closing_files():
+        return False, f"{pid} is already closed."
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp) / cname
+        tmp_path.write_text(text, encoding="utf-8")
+        try:
+            info = read_closer(rec, tmp_path, run_bench=True)
+        except Exception as exc:  # noqa: BLE001
+            return False, f"{pid}/{cname}: {exc}"
+    ok, err = _check_closing_policy(repo_root, rec, info["solver"], info.get("method", ""), author, "'method' field")
+    if not ok:
+        return False, err
     return True, f"{pid}/{cname}: verified {info['outcome']} by {info['solver']}."
 
 
@@ -107,23 +152,16 @@ def verify_optimize_closing_static(repo_root: Path, pid: str, cname: str, text: 
         meta = parse_solution_meta(text, f"{pid}/{cname}", rec.historical)
     except Exception as exc:  # noqa: BLE001
         return False, f"{pid}/{cname}: {exc}"
-    cfg = load_config(repo_root)
-    if not _same(meta["solver"], author) and not is_maintainer(cfg, author):
-        return False, f"solver {meta['solver']} must be the pull-request author @{author}."
-    if rec.tag == "original" and (_same(meta["solver"], rec.proposer) or (rec.formalizer and _same(meta["solver"], rec.formalizer))):
-        return False, "you cannot close a problem you proposed or formalized."
-    snap = load_arena_snapshot(repo_root)
-    item = next((p for p in snap["problems"] if p["id"] == pid), None)
-    threshold = float(cfg["method_required_from"])
-    if item and item.get("tag") == "original" and not item.get("historical") and item["points"] >= threshold and len(meta.get("method", "")) < 20:
-        return False, f"{pid} is worth {item['points']:g} points; add a `METHOD` string explaining how you solved it."
+    ok, err = _check_closing_policy(repo_root, rec, meta["solver"], meta.get("method", ""), author, "`METHOD` string")
+    if not ok:
+        return False, err
     return True, f"{pid}/{cname}: static checks passed for {meta['solver']}."
 
 
 def _classify_pr_files(
     repo_root: Path, repo: str, sha: str, files: List[Dict[str, Any]], author: str = ""
 ) -> Tuple[Set[str], bool, bool]:
-    """Return `(labels, eligible_for_automerge, needs_lean_ci)` without executing any PR code."""
+    """Return `(labels, eligible_for_automerge, needs_lean_ci)` without executing any problem or PR code."""
     labels: Set[str] = set()
     eligible = 0 < len(files) < 100
     if len(files) >= 100:
@@ -197,7 +235,7 @@ def _classify_pr_files(
                     if not ok:
                         eligible = False
             elif fname.endswith(".json") and eligible and author:
-                ok, _ = verify_machine_closing(repo_root, pid, fname, _fetch(repo, path, sha), author)
+                ok, _ = verify_json_closing_static(repo_root, pid, fname, _fetch(repo, path, sha), author)
                 if not ok:
                     eligible = False
             elif fname.endswith(".lean"):
@@ -240,12 +278,22 @@ def triage(repo_root: Path, repo: str, number: int, ai_review: bool = False) -> 
     _apply_labels(repo, number, labels)
 
     result: Dict[str, Any] = {
-        "pr": number, "author": author, "eligible": eligible, "needs_lean": needs_lean,
+        "pr": number, "author": author, "sha": sha, "eligible": eligible, "needs_lean": needs_lean,
         "labels": sorted(labels), "merged": False,
     }
 
     if eligible and _checks_passed(repo, sha, needs_lean):
-        gh("pr", "merge", str(number), "--repo", repo, "--squash", "--delete-branch=false")
+        try:
+            gh(
+                "pr", "merge", str(number),
+                "--repo", repo,
+                "--squash",
+                "--delete-branch=false",
+                "--match-head-commit", sha,
+            )
+        except subprocess.CalledProcessError:
+            result["head_changed"] = True
+            return result
         result["merged"] = True
         gh("pr", "comment", str(number), "--repo", repo, "--body", MARKER + "\n✅ Passed automated checks and merged.")
         return result

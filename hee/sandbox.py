@@ -1,47 +1,74 @@
-"""Python problem loader, static safety lint, JSON closing verification, and baseline local-search solver.
+"""Python problem loader, static safety lint, isolated JSON closing verification, and baseline solver.
 
 Python problems (`problems/<name>/problem.py`) cover programs and finite constructions. They are closed
 exclusively by a machine-checked JSON object (`counterexample.json` or `witness.json`).
 
-Note: the AST lint below keeps problem files small, pure and deterministic and blocks the obvious escape
-hatches, but it is *not* a security boundary. Untrusted pull requests are only ever executed inside
-disposable CI runners.
+Security model:
+* `load_problem` is purely static (AST verification + literal metadata extraction; it never `exec`s contributor code).
+* All execution of `domain(x)` and `check(x)` (`validate_problem`, `evaluate_solution`, `search_solution`) runs inside
+  a separate child process with a stripped environment (no tokens or API keys), a temporary working directory, and a
+  restricted `__builtins__` mapping without `__import__`, `eval`, `exec`, `open`, `getattr`, or `type`.
 """
 
 from __future__ import annotations
 
 import ast
+import builtins as _py_builtins
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+import importlib
 import json
 import math
+import numbers
+import os
 from pathlib import Path
 import random
 import re
 import signal
+import subprocess
+import sys
+import tempfile
 import threading
 import types
-from typing import Any, Callable, Dict, Iterator, Optional, Tuple
+from typing import Any, Dict, Iterator, Optional, Tuple
 
 from hee.primitives import TYPE_TO_DOMAIN, DomainSpec, get_domain
 
 ALLOWED_MODULES = (
-    "__future__", "math", "fractions", "itertools", "functools", "collections", "typing", "hee.primitives",
+    "__future__", "math", "fractions", "itertools", "functools", "collections", "hee.primitives",
 )
 # Modules that may be bound as names (`import math`); everything else must be `from X import name`.
 ALLOWED_MODULE_VALUES = {"math", "itertools"}
 BANNED_NAMES = {
     "open", "eval", "exec", "compile", "__import__", "input", "breakpoint", "help", "exit", "quit",
-    "globals", "locals", "vars", "dir", "getattr", "setattr", "delattr", "type", "object", "super",
+    "globals", "locals", "vars", "dir", "getattr", "setattr", "delattr", "hasattr", "type", "object", "super",
     "memoryview", "classmethod", "staticmethod", "property", "format",
+    # metaprogramming, annotation-eval, and stateful caching helpers in stdlib
+    "singledispatch", "singledispatchmethod", "lru_cache", "cache", "cached_property",
+    "partialmethod", "total_ordering", "wraps", "update_wrapper", "namedtuple",
+    "attrgetter", "methodcaller", "itemgetter",
 }
 BANNED_ATTRS = {
     "format", "format_map", "mro",
+    "singledispatch", "singledispatchmethod", "lru_cache", "cache", "cached_property",
+    "partialmethod", "total_ordering", "wraps", "update_wrapper", "namedtuple",
+    "register", "dispatch", "registry", "attrgetter", "methodcaller",
     # frame and code objects (the classic sandbox escape through generators and tracebacks)
     "gi_frame", "gi_code", "cr_frame", "cr_code", "ag_frame", "ag_code", "f_globals", "f_locals",
     "f_builtins", "f_back", "f_code", "tb_frame", "tb_next", "co_code",
 }
 BANNED_NODES = (ast.ClassDef, ast.AsyncFunctionDef, ast.With, ast.AsyncWith, ast.Global, ast.Nonlocal, ast.Await)
+SAFE_BUILTIN_NAMES = (
+    "abs", "all", "any", "bin", "bool", "bytes", "callable", "chr", "complex", "dict", "divmod",
+    "enumerate", "filter", "float", "frozenset", "hash", "hex", "int", "isinstance", "issubclass",
+    "iter", "len", "list", "map", "max", "min", "next", "oct", "ord", "pow", "range", "repr",
+    "reversed", "round", "set", "slice", "sorted", "str", "sum", "tuple", "zip",
+    "True", "False", "None",
+    "Exception", "ArithmeticError", "AssertionError", "IndexError", "KeyError",
+    "OverflowError", "RuntimeError", "StopIteration", "TypeError", "ValueError", "ZeroDivisionError",
+)
+SAFE_BUILTINS: Dict[str, Any] = {k: getattr(_py_builtins, k) for k in SAFE_BUILTIN_NAMES}
+
 MAX_AST_NODES = 350
 FLOAT_MARGIN = 1e-9
 EVAL_TIMEOUT_S = 10.0
@@ -68,9 +95,6 @@ class Problem:
     path: Path
     source: str
     domain_spec: DomainSpec
-    domain_fn: Callable[[Any], bool]
-    check_fn: Callable[[Any], bool]
-    margin_fn: Optional[Callable[[Any], Tuple[Any, Any, str]]]
     check_expr_str: str
     tree: ast.Module
     meta: Dict[str, Any] = field(default_factory=dict)
@@ -92,12 +116,12 @@ class Problem:
 
 
 # --------------------------------------------------------------------------------------------------
-# Time limit
+# Time limit (inside worker subprocess)
 # --------------------------------------------------------------------------------------------------
 
 @contextmanager
 def time_limit(seconds: float) -> Iterator[None]:
-    """Abort with TimeoutError after `seconds` (Unix main thread only; elsewhere a no-op)."""
+    """Abort with TimeoutError after `seconds` (Unix main thread only; elsewhere enforced by subprocess timeout)."""
     usable = hasattr(signal, "SIGALRM") and threading.current_thread() is threading.main_thread()
     if not usable:
         yield
@@ -116,16 +140,29 @@ def time_limit(seconds: float) -> Iterator[None]:
 
 
 # --------------------------------------------------------------------------------------------------
-# Static lint
+# Static lint & safe import binding
 # --------------------------------------------------------------------------------------------------
 
 def _module_allowed(name: str) -> bool:
     return any(name == m or name.startswith(m + ".") for m in ALLOWED_MODULES)
 
 
+def _check_annotation(ann: Optional[ast.AST]) -> None:
+    if ann is None:
+        return
+    for sub in ast.walk(ann):
+        if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+            raise ValueError("String type annotations are not allowed; write the type name directly.")
+        if isinstance(sub, ast.Call):
+            raise ValueError("Function calls inside type annotations are not allowed.")
+
+
 def verify_problem_ast(source: str, filename: str = "<problem.py>") -> ast.Module:
     """Enforce the deterministic pure-Python subset and a compact AST."""
-    tree = ast.parse(source, filename=filename)
+    try:
+        tree = ast.parse(source, filename=filename)
+    except SyntaxError as exc:
+        raise ValueError(f"{filename}: syntax error on line {exc.lineno}: {exc.msg}") from exc
     node_count = sum(1 for _ in ast.walk(tree))
     if node_count > MAX_AST_NODES:
         raise ValueError(f"Problem AST has {node_count} nodes (max {MAX_AST_NODES}). Keep problems concise.")
@@ -133,22 +170,46 @@ def verify_problem_ast(source: str, filename: str = "<problem.py>") -> ast.Modul
     for node in ast.walk(tree):
         if isinstance(node, BANNED_NODES):
             raise ValueError(f"`{type(node).__name__}` is not allowed in problem files.")
-        if isinstance(node, ast.Import):
+        if isinstance(node, ast.FunctionDef):
+            if node.decorator_list:
+                raise ValueError("Decorators are not allowed in problem files.")
+            _check_annotation(node.returns)
+            for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
+                _check_annotation(arg.annotation)
+            if node.args.vararg:
+                _check_annotation(node.args.vararg.annotation)
+            if node.args.kwarg:
+                _check_annotation(node.args.kwarg.annotation)
+        elif isinstance(node, ast.AnnAssign):
+            _check_annotation(node.annotation)
+        elif isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name not in ALLOWED_MODULE_VALUES:
                     raise ValueError(f"Disallowed import: {alias.name!r} (use `from <module> import <name>`).")
+                bound = alias.asname or alias.name
+                if bound.startswith("_") or bound in BANNED_NAMES:
+                    raise ValueError(f"Disallowed import binding: {bound!r}.")
         elif isinstance(node, ast.ImportFrom):
             mod = node.module or ""
             if node.level or not _module_allowed(mod):
                 raise ValueError(f"Disallowed import from: {mod!r}.")
-            if any(alias.name == "*" or alias.name.startswith("_") for alias in node.names):
-                raise ValueError("Star imports and private names are not allowed.")
+            for alias in node.names:
+                if alias.name == "*" or alias.name.startswith("_"):
+                    raise ValueError("Star imports and private names are not allowed.")
+                if alias.name in BANNED_NAMES or alias.name in BANNED_ATTRS:
+                    raise ValueError(f"Disallowed import `{alias.name}` from {mod!r}.")
+                bound = alias.asname or alias.name
+                if bound.startswith("_") or bound in BANNED_NAMES:
+                    raise ValueError(f"Disallowed import alias: {bound!r}.")
         elif isinstance(node, ast.Name) and node.id in BANNED_NAMES:
             raise ValueError(f"Disallowed builtin identifier: {node.id!r}.")
         elif isinstance(node, ast.Name) and node.id.startswith("__") and node.id != "__name__":
             raise ValueError(f"Dunder names are not allowed: {node.id!r}.")
-        elif isinstance(node, ast.Attribute) and (node.attr.startswith("_") or node.attr in BANNED_ATTRS):
-            raise ValueError(f"Attribute access is not allowed: {node.attr!r}.")
+        elif isinstance(node, ast.Attribute):
+            if node.attr.startswith("_") or node.attr in BANNED_ATTRS:
+                raise ValueError(f"Attribute access is not allowed: {node.attr!r}.")
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                raise ValueError(f"Setting or deleting attribute `{node.attr}` is not allowed.")
 
     allowed_top = (ast.Import, ast.ImportFrom, ast.Assign, ast.AnnAssign, ast.FunctionDef)
     for i, node in enumerate(tree.body):
@@ -163,46 +224,76 @@ def verify_problem_ast(source: str, filename: str = "<problem.py>") -> ast.Modul
     return tree
 
 
+def _bind_imports(tree: ast.Module, label: str) -> Dict[str, Any]:
+    """Bind allowed stdlib / `hee.primitives` imports without exposing `__import__` to contributor code."""
+    env: Dict[str, Any] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                mod = importlib.import_module(alias.name)
+                env[alias.asname or alias.name] = mod
+        elif isinstance(node, ast.ImportFrom):
+            mod_name = node.module or ""
+            if mod_name == "__future__":
+                continue
+            mod = importlib.import_module(mod_name)
+            for alias in node.names:
+                if not hasattr(mod, alias.name):
+                    raise ValueError(f"{label}: `{mod_name}` has no member `{alias.name}`.")
+                val = getattr(mod, alias.name)
+                if isinstance(val, types.ModuleType) and val.__name__ not in ALLOWED_MODULE_VALUES:
+                    raise ValueError(
+                        f"{label}: name {(alias.asname or alias.name)!r} binds module {val.__name__!r}; import functions instead."
+                    )
+                env[alias.asname or alias.name] = val
+    return env
+
+
 def _infer_domain(tree: ast.Module) -> Optional[str]:
     for node in tree.body:
         if isinstance(node, ast.FunctionDef) and node.name == "domain" and node.args.args:
             ann = node.args.args[0].annotation
-            name = ann.id if isinstance(ann, ast.Name) else (str(ann.value) if isinstance(ann, ast.Constant) else "")
+            name = ann.id if isinstance(ann, ast.Name) else ""
             if name in TYPE_TO_DOMAIN:
                 return TYPE_TO_DOMAIN[name]
     return None
 
 
-def _build_margin_extractor(
-    tree: ast.Module, filename: str, env: Dict[str, Any]
-) -> Tuple[Optional[Callable[[Any], Tuple[Any, Any, str]]], str]:
+def _extract_check_expr_str(tree: ast.Module) -> str:
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "check" and len(node.args.args) == 1 and node.body:
+            last = node.body[-1]
+            if isinstance(last, ast.Return) and last.value is not None:
+                return ast.unparse(last.value)
+            return "check(x)"
+    return "check(x)"
+
+
+def _build_margin_extractor(tree: ast.Module, filename: str, env: Dict[str, Any]) -> Any:
     """If `check` ends in a single comparison `return lhs <op> rhs`, build a function returning (lhs, rhs, op)."""
-    op_map = {ast.LtE: "<=", ast.Lt: "<", ast.GtE: ">=", ast.Gt: ">", ast.Eq: "==", ast.NotEq: "!="}
+    op_map = {ast.LtE: "<=", ast.Lt: "<", ast.GtE: ">=", ast.Gt: ">"}
     for node in tree.body:
         if not (isinstance(node, ast.FunctionDef) and node.name == "check" and len(node.args.args) == 1 and node.body):
             continue
         last = node.body[-1]
-        if not (isinstance(last, ast.Return) and last.value is not None):
-            return None, "check(x)"
-        expr_str = ast.unparse(last.value)
-        cmp = last.value
-        if not (isinstance(cmp, ast.Compare) and len(cmp.ops) == 1):
-            return None, expr_str
-        op = op_map.get(type(cmp.ops[0]))
-        if op not in ("<=", "<", ">=", ">"):
-            return None, expr_str
-        ret = ast.Return(value=ast.Tuple(elts=[cmp.left, cmp.comparators[0], ast.Constant(value=op)], ctx=ast.Load()))
+        if not (isinstance(last, ast.Return) and isinstance(last.value, ast.Compare) and len(last.value.ops) == 1):
+            return None
+        op = op_map.get(type(last.value.ops[0]))
+        if op is None:
+            return None
+        ret = ast.Return(value=ast.Tuple(elts=[last.value.left, last.value.comparators[0], ast.Constant(value=op)], ctx=ast.Load()))
         fn = ast.FunctionDef(name="_hee_margin", args=node.args, body=list(node.body[:-1]) + [ret], decorator_list=[])
         mod = ast.Module(body=[fn], type_ignores=[])
         ast.fix_missing_locations(mod)
         ns: Dict[str, Any] = dict(env)
+        ns["__builtins__"] = dict(SAFE_BUILTINS)
         exec(compile(mod, filename, "exec"), ns)
-        return ns["_hee_margin"], expr_str
-    return None, "check(x)"
+        return ns["_hee_margin"]
+    return None
 
 
 # --------------------------------------------------------------------------------------------------
-# Metadata & Loading
+# Metadata & Static Loading
 # --------------------------------------------------------------------------------------------------
 
 def check_handle(value: str, field_name: str, where: str, historical: bool = False) -> str:
@@ -250,6 +341,27 @@ def parse_front_matter(text: str) -> Tuple[Dict[str, str], str]:
     return meta, body
 
 
+def _extract_top_consts(tree: ast.Module, label: str) -> Dict[str, Any]:
+    """Extract literal top-level assignments without executing code."""
+    consts: Dict[str, Any] = {}
+    meta_keys = {"FORMALIZER", "PROPOSER", "CLAIM", "AGENT", "HISTORICAL"}
+    for node in tree.body:
+        target_name = None
+        val_node = None
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            target_name, val_node = node.targets[0].id, node.value
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            target_name, val_node = node.target.id, node.value
+        if target_name is None or val_node is None:
+            continue
+        try:
+            consts[target_name] = ast.literal_eval(val_node)
+        except Exception as exc:  # noqa: BLE001
+            if target_name in meta_keys:
+                raise ValueError(f"{label}: {target_name} must be a literal constant.") from exc
+    return consts
+
+
 def load_problem(
     py_path: Path,
     problem_id: Optional[str] = None,
@@ -257,10 +369,12 @@ def load_problem(
     default_formalizer: str = "",
     historical_override: Optional[bool] = None,
 ) -> Problem:
+    """Verify `problem.py` AST and extract metadata statically (no contributor code is executed here)."""
     if not py_path.exists():
         raise FileNotFoundError(f"Problem file not found: {py_path}")
     source = py_path.read_text(encoding="utf-8")
     tree = verify_problem_ast(source, str(py_path))
+    _bind_imports(tree, py_path.name)
 
     pid = problem_id or (py_path.parent.name if py_path.stem == "problem" else py_path.stem)
     doc = (ast.get_docstring(tree) or "").strip()
@@ -273,21 +387,11 @@ def load_problem(
         raise ValueError(f"{py_path.name}: annotate `domain(x: <Type>)` with one of {sorted(TYPE_TO_DOMAIN)}.")
     domain_spec = get_domain(domain_name)
 
-    # Run imports alone first so no module object (e.g. `from typing import sys`) is reachable by contributor code.
-    imports = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
-    rest = [n for n in tree.body if not isinstance(n, (ast.Import, ast.ImportFrom))]
-    env: Dict[str, Any] = {"__name__": "hee_problem"}
-    exec(compile(ast.Module(body=imports, type_ignores=[]), str(py_path), "exec"), env)
-    for key, val in env.items():
-        if isinstance(val, types.ModuleType) and val.__name__ not in ALLOWED_MODULE_VALUES:
-            raise ValueError(f"{py_path.name}: name {key!r} binds module {val.__name__!r}; import functions instead.")
-    with time_limit(EVAL_TIMEOUT_S):
-        exec(compile(ast.Module(body=rest, type_ignores=[]), str(py_path), "exec"), env)
-
-    historical = (env.get("HISTORICAL", False) is True) if historical_override is None else historical_override
+    consts = _extract_top_consts(tree, py_path.name)
+    historical = (consts.get("HISTORICAL", False) is True) if historical_override is None else historical_override
 
     def _str_var(key: str) -> str:
-        val = env.get(key, "")
+        val = consts.get(key, "")
         if not isinstance(val, str):
             raise ValueError(f"{py_path.name}: {key} must be a string.")
         return val.strip()
@@ -300,7 +404,6 @@ def load_problem(
         raise ValueError(f"{py_path.name}: CLAIM must be 'forall' or 'exists', got {claim!r}.")
     meta = {"claim": claim, "agent": _str_var("AGENT"), "historical": historical}
 
-    margin_fn, expr_str = _build_margin_extractor(tree, str(py_path), env)
     return Problem(
         problem_id=pid,
         statement=statement,
@@ -309,10 +412,7 @@ def load_problem(
         path=py_path,
         source=source,
         domain_spec=domain_spec,
-        domain_fn=env["domain"],
-        check_fn=env["check"],
-        margin_fn=margin_fn,
-        check_expr_str=expr_str,
+        check_expr_str=_extract_check_expr_str(tree),
         tree=tree,
         meta=meta,
     )
@@ -351,19 +451,28 @@ def fingerprint(problem: Problem) -> str:
 
 
 # --------------------------------------------------------------------------------------------------
-# Evaluation & Pre-check
+# Isolated Worker Runtime (child process only)
 # --------------------------------------------------------------------------------------------------
 
-def evaluate_solution(problem: Problem, payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Does `x` close the problem?
-
-    * `CLAIM = "forall"` (default): x closes it as a counterexample if `domain(x)` and not `check(x)`.
-    * `CLAIM = "exists"`: x closes it as a witness if `domain(x)` and `check(x)`.
-    """
-    exists = problem.claim == "exists"
-    obj = problem.domain_spec.from_json(payload)
+def _compile_runtime(source: str, label: str) -> Tuple[Any, Any, Any]:
+    tree = verify_problem_ast(source, label)
+    env = _bind_imports(tree, label)
+    env["__name__"] = "hee_problem"
+    env["__builtins__"] = dict(SAFE_BUILTINS)
+    rest = [n for n in tree.body if not isinstance(n, (ast.Import, ast.ImportFrom))]
     with time_limit(EVAL_TIMEOUT_S):
-        in_domain = bool(problem.domain_fn(obj))
+        exec(compile(ast.Module(body=rest, type_ignores=[]), label, "exec"), env)
+    margin_fn = _build_margin_extractor(tree, label, env)
+    return env["domain"], env["check"], margin_fn
+
+
+def _eval_one_in_worker(
+    domain_spec: DomainSpec, claim: str, domain_fn: Any, check_fn: Any, margin_fn: Any, payload: Dict[str, Any]
+) -> Dict[str, Any]:
+    exists = claim == "exists"
+    obj = domain_spec.from_json(payload)
+    with time_limit(EVAL_TIMEOUT_S):
+        in_domain = bool(domain_fn(obj))
         if not in_domain:
             return {
                 "in_domain": False,
@@ -373,19 +482,20 @@ def evaluate_solution(problem: Problem, payload: Dict[str, Any]) -> Dict[str, An
                 "complexity": obj.complexity(),
                 "detail": "Input does not satisfy domain(x).",
             }
-        holds = bool(problem.check_fn(obj))
+        holds = bool(check_fn(obj))
         lhs = rhs = op = None
         gap = 0.0
-        if problem.margin_fn is not None:
-            lhs, rhs, op = problem.margin_fn(obj)
-            if isinstance(lhs, (int, float)) and isinstance(rhs, (int, float)):
-                gap = float(lhs - rhs) if op in ("<=", "<") else float(rhs - lhs)
-                if isinstance(lhs, float) or isinstance(rhs, float):
+        if margin_fn is not None:
+            m_lhs, m_rhs, m_op = margin_fn(obj)
+            if isinstance(m_lhs, numbers.Real) and isinstance(m_rhs, numbers.Real):
+                op = m_op
+                gap = float(m_lhs - m_rhs) if op in ("<=", "<") else float(m_rhs - m_lhs)
+                if isinstance(m_lhs, float) or isinstance(m_rhs, float):
                     if not exists and not holds and gap <= FLOAT_MARGIN:
                         holds = True
                     if exists and holds and gap > -FLOAT_MARGIN:
                         holds = False
-                lhs, rhs = float(lhs), float(rhs)
+                lhs, rhs = float(m_lhs), float(m_rhs)
     closes = holds if exists else not holds
     return {
         "in_domain": True,
@@ -398,6 +508,136 @@ def evaluate_solution(problem: Problem, payload: Dict[str, Any]) -> Dict[str, An
         "op": op,
         "violation_gap": gap,
     }
+
+
+def _worker_dispatch(req: Dict[str, Any]) -> Any:
+    action = req["action"]
+    source = req["source"]
+    pid = req["problem_id"]
+    domain_spec = get_domain(req["domain"])
+    claim = req["claim"]
+    domain_fn, check_fn, margin_fn = _compile_runtime(source, f"{pid}/problem.py")
+
+    if action == "evaluate":
+        return _eval_one_in_worker(domain_spec, claim, domain_fn, check_fn, margin_fn, req["payload"])
+
+    if action == "validate":
+        tested = 0
+        for family, obj in domain_spec.house_gate(PRECHECK_SEED):
+            with time_limit(EVAL_TIMEOUT_S):
+                inside = bool(domain_fn(obj))
+            if inside:
+                tested += 1
+                res = _eval_one_in_worker(domain_spec, claim, domain_fn, check_fn, margin_fn, obj.to_json())
+                if res["is_valid_solution"]:
+                    what = "a witness" if claim == "exists" else "a counterexample"
+                    raise ValueError(
+                        f"{pid} is already settled by {what} among the small pre-check inputs "
+                        f"({family}): {json.dumps(obj.to_json())}"
+                    )
+        if tested < MIN_PRECHECK_INPUTS:
+            raise ValueError(f"{pid}: domain(x) matched only {tested} pre-check inputs (need >= {MIN_PRECHECK_INPUTS}).")
+        return {"tested": tested}
+
+    if action == "search":
+        steps = int(req["steps"])
+        seed = int(req["seed"])
+        rng = random.Random(seed)
+        sign = -1.0 if claim == "exists" else 1.0
+        with time_limit(EVAL_TIMEOUT_S):
+            pool = [obj for _, obj in domain_spec.house_gate(seed) if bool(domain_fn(obj))]
+        if not pool:
+            return None
+
+        def score(obj: Any) -> Tuple[Dict[str, Any], float]:
+            res = _eval_one_in_worker(domain_spec, claim, domain_fn, check_fn, margin_fn, obj.to_json())
+            return res, sign * float(res.get("violation_gap", -1.0))
+
+        cur = rng.choice(pool)
+        res, cur_score = score(cur)
+        if res["is_valid_solution"]:
+            return {"solution": cur.to_json(), "eval": res, "step": 0}
+
+        for step in range(1, steps + 1):
+            if step % 250 == 0:
+                cur = rng.choice(pool)
+                _, cur_score = score(cur)
+            cand = domain_spec.mutate(cur, rng)
+            with time_limit(EVAL_TIMEOUT_S):
+                inside = bool(domain_fn(cand))
+            if not inside:
+                continue
+            res, cand_score = score(cand)
+            if res["is_valid_solution"]:
+                return {"solution": cand.to_json(), "eval": res, "step": step}
+            temp = max(0.02, 1.0 - step / float(steps))
+            if cand_score >= cur_score or rng.random() < math.exp(max(-50.0, (cand_score - cur_score) / temp)):
+                cur, cur_score = cand, cand_score
+        return None
+
+    raise ValueError(f"unknown sandbox action: {action!r}")
+
+
+def _run_sandbox_isolated(req: Dict[str, Any], timeout_s: float) -> Any:
+    """Execute `problem.py` inside a clean subprocess with no inherited secrets or repo working directory."""
+    repo_parent = str(Path(__file__).resolve().parent.parent)
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT") if k in os.environ}
+    env["PYTHONHASHSEED"] = "0"
+    env["PYTHONPATH"] = repo_parent
+    with tempfile.TemporaryDirectory() as tmp:
+        in_path = Path(tmp) / "in.json"
+        in_path.write_text(json.dumps(req), encoding="utf-8")
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-m", "hee.sandbox", str(in_path)],
+                cwd=tmp,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise TimeoutError(f"evaluation exceeded {timeout_s:g}s") from exc
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or "sandbox worker failed").strip()
+        raise ValueError(err.splitlines()[-1] if err else "sandbox worker failed")
+    try:
+        envelope = json.loads(proc.stdout)
+    except ValueError as exc:
+        raise ValueError("sandbox worker exited without a valid result") from exc
+    if not isinstance(envelope, dict) or "ok" not in envelope:
+        raise ValueError("sandbox worker returned an invalid envelope")
+    if not envelope["ok"]:
+        err_type = envelope.get("error_type", "ValueError")
+        msg = envelope.get("error", "evaluation failed")
+        if err_type == "TimeoutError":
+            raise TimeoutError(msg)
+        raise ValueError(msg)
+    return envelope["result"]
+
+
+# --------------------------------------------------------------------------------------------------
+# Evaluation, Pre-check & Baseline Solver (public API)
+# --------------------------------------------------------------------------------------------------
+
+def evaluate_solution(problem: Problem, payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Does `x` close the problem?
+
+    * `CLAIM = "forall"` (default): x closes it as a counterexample if `domain(x)` and not `check(x)`.
+    * `CLAIM = "exists"`: x closes it as a witness if `domain(x)` and `check(x)`.
+    """
+    problem.domain_spec.from_json(payload)  # validate JSON schema eagerly before spawning a worker
+    return _run_sandbox_isolated(
+        {
+            "action": "evaluate",
+            "problem_id": problem.problem_id,
+            "source": problem.source,
+            "domain": problem.domain_spec.name,
+            "claim": problem.claim,
+            "payload": payload,
+        },
+        timeout_s=EVAL_TIMEOUT_S + 5.0,
+    )
 
 
 def validate_problem(
@@ -413,33 +653,23 @@ def validate_problem(
         check_problem_id(prob.problem_id)
     if "TODO" in prob.statement or "TODO" in prob.source:
         raise ValueError(f"{prob.problem_id}: remove TODO placeholders before submitting.")
-    tested = 0
-    for family, obj in prob.domain_spec.house_gate(PRECHECK_SEED):
-        with time_limit(EVAL_TIMEOUT_S):
-            inside = prob.domain_fn(obj)
-        if inside:
-            tested += 1
-            if evaluate_solution(prob, obj.to_json())["is_valid_solution"]:
-                what = "a witness" if prob.claim == "exists" else "a counterexample"
-                raise ValueError(
-                    f"{prob.problem_id} is already settled by {what} among the small pre-check inputs "
-                    f"({family}): {json.dumps(obj.to_json())}"
-                )
-    if tested < MIN_PRECHECK_INPUTS:
-        raise ValueError(
-            f"{prob.problem_id}: domain(x) matched only {tested} pre-check inputs (need >= {MIN_PRECHECK_INPUTS})."
-        )
+    res = _run_sandbox_isolated(
+        {
+            "action": "validate",
+            "problem_id": prob.problem_id,
+            "source": prob.source,
+            "domain": prob.domain_spec.name,
+            "claim": prob.claim,
+        },
+        timeout_s=max(25.0, EVAL_TIMEOUT_S * 3.0),
+    )
     return {
         "problem_id": prob.problem_id,
         "domain": prob.domain_spec.name,
         "formalizer": prob.formalizer,
-        "precheck": tested,
+        "precheck": res["tested"],
     }
 
-
-# --------------------------------------------------------------------------------------------------
-# Closing JSON files: counterexample.json (forall) and witness.json (exists)
-# --------------------------------------------------------------------------------------------------
 
 def extract_solution_payload(data: Dict[str, Any]) -> Dict[str, Any]:
     """Accept a full closing JSON file, or just the bare `x` object."""
@@ -451,8 +681,8 @@ def extract_solution_payload(data: Dict[str, Any]) -> Dict[str, Any]:
     return data
 
 
-def read_solution(problem: Problem, solution_path: Path) -> Dict[str, Any]:
-    """Verify `counterexample.json` (forall-claims) or `witness.json` (exists-claims) by machine."""
+def read_solution(problem: Problem, solution_path: Path, run_eval: bool = True) -> Dict[str, Any]:
+    """Verify `counterexample.json` (forall-claims) or `witness.json` (exists-claims)."""
     data = json.loads(solution_path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"{solution_path.name} must be a JSON object.")
@@ -463,10 +693,13 @@ def read_solution(problem: Problem, solution_path: Path) -> Dict[str, Any]:
         kind = "witness.json" if problem.claim == "exists" else "counterexample.json"
         raise ValueError(f"{name}: {problem.problem_id} is a {problem.claim}-claim, so it is closed by {kind}.")
     payload = extract_solution_payload(data)
-    result = evaluate_solution(problem, payload)
-    if not result["is_valid_solution"]:
-        what = "a witness for" if problem.claim == "exists" else "a counterexample to"
-        raise ValueError(f"{name} is NOT {what} {problem.problem_id}.")
+    problem.domain_spec.from_json(payload)
+    result: Dict[str, Any] = {}
+    if run_eval:
+        result = evaluate_solution(problem, payload)
+        if not result["is_valid_solution"]:
+            what = "a witness for" if problem.claim == "exists" else "a counterexample to"
+            raise ValueError(f"{name} is NOT {what} {problem.problem_id}.")
     return {
         "solver": solver,
         "agent": str(data.get("agent", "")),
@@ -476,41 +709,37 @@ def read_solution(problem: Problem, solution_path: Path) -> Dict[str, Any]:
     }
 
 
-# --------------------------------------------------------------------------------------------------
-# Baseline solver
-# --------------------------------------------------------------------------------------------------
-
 def search_solution(problem: Problem, steps: int = 3000, seed: int = 7) -> Optional[Dict[str, Any]]:
-    """Simulated-annealing local search over mutations of the pre-check inputs."""
-    rng = random.Random(seed)
-    sign = -1.0 if problem.claim == "exists" else 1.0
-    with time_limit(EVAL_TIMEOUT_S):
-        pool = [obj for _, obj in problem.domain_spec.house_gate(seed) if problem.domain_fn(obj)]
-    if not pool:
-        return None
+    """Simulated-annealing local search over mutations of the pre-check inputs (isolated subprocess)."""
+    return _run_sandbox_isolated(
+        {
+            "action": "search",
+            "problem_id": problem.problem_id,
+            "source": problem.source,
+            "domain": problem.domain_spec.name,
+            "claim": problem.claim,
+            "steps": steps,
+            "seed": seed,
+        },
+        timeout_s=max(30.0, EVAL_TIMEOUT_S * 4.0 + steps * 0.005),
+    )
 
-    def score(obj: Any) -> Tuple[Dict[str, Any], float]:
-        res = evaluate_solution(problem, obj.to_json())
-        return res, sign * float(res.get("violation_gap", -1.0))
 
-    cur = rng.choice(pool)
-    res, cur_score = score(cur)
-    if res["is_valid_solution"]:
-        return {"solution": cur.to_json(), "eval": res, "step": 0}
+def _cli_worker() -> int:
+    in_path = Path(sys.argv[1])
+    req = json.loads(in_path.read_text(encoding="utf-8"))
+    try:
+        in_path.unlink()
+    except OSError:
+        pass
+    try:
+        res = _worker_dispatch(req)
+        out = {"ok": True, "result": res}
+    except Exception as exc:  # noqa: BLE001
+        out = {"ok": False, "error_type": type(exc).__name__, "error": str(exc)}
+    sys.stdout.write(json.dumps(out))
+    return 0
 
-    for step in range(1, steps + 1):
-        if step % 250 == 0:
-            cur = rng.choice(pool)
-            _, cur_score = score(cur)
-        cand = problem.domain_spec.mutate(cur, rng)
-        with time_limit(EVAL_TIMEOUT_S):
-            inside = problem.domain_fn(cand)
-        if not inside:
-            continue
-        res, cand_score = score(cand)
-        if res["is_valid_solution"]:
-            return {"solution": cand.to_json(), "eval": res, "step": step}
-        temp = max(0.02, 1.0 - step / float(steps))
-        if cand_score >= cur_score or rng.random() < math.exp(max(-50.0, (cand_score - cur_score) / temp)):
-            cur, cur_score = cand, cand_score
-    return None
+
+if __name__ == "__main__":
+    raise SystemExit(_cli_worker())
