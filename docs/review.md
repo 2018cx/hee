@@ -1,7 +1,8 @@
 # Admission, Verification & Review
 
-Machines admit problems and check every solution. A maintainer reviews a problem once, when it has survived long
-enough to be a benchmark candidate, and rules on challenges.
+Machines check every problem and solution. Drafts, Lean problems and solutions merge on their own; new Python
+code (`problem.py`, `task.py`, `baseline.py`) is also read by a maintainer before it merges. A maintainer reviews a
+problem once more when it has survived long enough to be a benchmark candidate, and rules on challenges.
 
 ```mermaid
 flowchart LR
@@ -13,9 +14,9 @@ flowchart LR
   B -->|"machine-checked solution"| D["Dataset"]
 ```
 
-## 1. Automatic admission
+## 1. Admission
 
-A new original problem, draft or formalization merges once all checks pass:
+A new problem, draft or formalization must pass all checks:
 
 - **Format and limits** (`hee review`): a valid `<name>` folder, handles matching the pull-request author, at most
   5 new problems per person in any 7 days, no edits to merged files, no structural duplicates.
@@ -27,6 +28,9 @@ A new original problem, draft or formalization merges once all checks pass:
 - **Optimization baseline** (`hee review`): `task.py` and `baseline.py` pass the AST lint, `baseline.py` passes
   `verify` within `TIME_LIMIT_S` in an isolated single-threaded subprocess, and `baseline.py` does not already meet
   `TARGET` (`runtime: gpu` problems pass static checks and wait for a maintainer).
+- **A maintainer reads new Python code.** Once merged, `problem.py`, `task.py` and `baseline.py` run inside the
+  site build and the challenger, so a maintainer reads them before merging. The lints keep the code small and pure,
+  but they are not a security boundary. Drafts, Lean files and closing files merge as soon as their checks pass.
 
 These checks filter out malformed and easy problems. They do not judge whether a problem is interesting or new;
 time and the benchmark review do.

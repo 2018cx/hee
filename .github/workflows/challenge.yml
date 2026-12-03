@@ -2,6 +2,9 @@ name: Challenger
 
 # Scheduled runs use only the free baseline solver. Model rounds run only when started by hand
 # (Actions → Challenger → Run workflow → models).
+#
+# The `run` job executes problem code and has no write token; the `record` job holds the write token but never
+# executes problem code: it checks that the patch only adds challenger records and closing files, then commits it.
 on:
   schedule:
     - cron: "41 3 * * *"
@@ -24,23 +27,24 @@ on:
         default: ""
 
 permissions:
-  contents: write
-  issues: write
-  actions: write
+  contents: read
 
 concurrency:
   group: challenger
   cancel-in-progress: false
 
 jobs:
-  challenge:
+  run:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -65,20 +69,63 @@ jobs:
       - name: Run due rounds
         env:
           OPENAI_API_KEY: ${{ inputs.models && secrets.OPENAI_API_KEY || '' }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           USE_MODELS: ${{ inputs.models && '--models' || '' }}
           BUDGET: ${{ inputs.budget || 10 }}
           ONLY: ${{ inputs.only }}
-        run: hee challenge $USE_MODELS --budget "$BUDGET" ${ONLY:+--only $ONLY}
-      - name: Commit results
+        run: |
+          mkdir -p out
+          hee challenge $USE_MODELS --budget "$BUDGET" ${ONLY:+--only $ONLY} > out/summary.json
+          cat out/summary.json
+      - name: Package the results as a patch
+        run: |
+          git add -A challenges problems
+          git diff --cached --binary > out/challenger.patch
+          wc -c out/challenger.patch
+      - uses: actions/upload-artifact@v7
+        with:
+          name: challenger
+          path: out/
+          retention-days: 7
+
+  record:
+    needs: run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - uses: actions/download-artifact@v8
+        with:
+          name: challenger
+          path: out
+      - name: Check, commit and push the results
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
-          git add challenges problems
+          if [ ! -s out/challenger.patch ]; then echo "Nothing to record."; exit 0; fi
+          python -m hee.challenger check-patch out/challenger.patch
+          git apply --index out/challenger.patch
           if git diff --cached --quiet; then echo "Nothing to record."; exit 0; fi
           git config user.name "hee-challenger"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Challenger rounds $(date -u +%Y-%m-%d)"
           git pull --rebase origin main
-          git push
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" HEAD:main
           gh workflow run pages.yml --ref main
+      - name: Open issues for problems a model flagged
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python -m hee.challenger open-issues out/summary.json

@@ -4,8 +4,10 @@ Security model: this code always runs from `main` and never executes untrusted c
 `Referee` and `Lean` run in isolated read-only `pull_request` runners. Once they succeed on a pull
 request's head commit:
 
-* **Original drafts**, **original formalizations**, and **all valid closing files** (`proof.lean`,
-  `disproof.lean`, `counterexample.json`, `witness.json`) are merged automatically!
+* **Drafts**, **Lean problems and formalizations**, and **all valid closing files** (`proof.lean`,
+  `disproof.lean`, `counterexample.json`, `witness.json`, `solution.py`) are merged automatically.
+* **Executable problem code** (`problem.py`, `task.py`, `baseline.py`) is labeled `executable` + `needs-review`
+  and waits for a maintainer: once merged it runs inside the site build and the challenger, so a person reads it first.
 * **Classic problem additions / formalizations** and **framework changes** get labeled (`classic`,
   `needs-review`, `framework`) and wait for a maintainer.
 * Optional AI review (`--ai-review`) can be triggered manually on any pull request.
@@ -38,6 +40,8 @@ from hee.optimize import parse_solution_meta
 from hee.sandbox import ID_RE, parse_front_matter
 
 MARKER = "<!-- hee-triage -->"
+# Formal files that are Python code executed by trusted workflows on `main` (site build, challenger) once merged.
+EXECUTABLE_FILES = ("problem.py", TASK_FILE, BASELINE_FILE)
 
 
 def gh(*args: str, input_text: str = "") -> str:
@@ -158,6 +162,10 @@ def _classify_pr_files(
             else:
                 labels.add("lean" if fname.endswith(".lean") else "python")
             labels.discard("draft")
+            if fname in EXECUTABLE_FILES:
+                labels.add("executable")
+                labels.add("needs-review")
+                eligible = False
             main_dir = repo_root / "problems" / pid
             if main_dir.is_dir():
                 mrec = load_record(main_dir, include_formal=False)

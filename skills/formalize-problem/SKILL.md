@@ -36,4 +36,5 @@ same claim, so the problem can be closed by `proof.lean`. A maintainer checks th
    hee review --base origin/main --author <your-login>
    ```
 5. Commit only `problems/<ID>/problem.lean` (or `problem.py`) on a new branch and open a pull request titled
-   `Formalize <ID>`. Original formalizations merge automatically once CI passes.
+   `Formalize <ID>`. Lean formalizations merge automatically once CI passes; Python code is also read by a
+   maintainer before merging.

@@ -1,20 +1,21 @@
 """Pull-request referee: `hee review --base origin/main [--author HANDLE]`.
 
-Every problem is a folder `problems/<name>/`, named after the problem. Three pull-request transitions are allowed under `problems/`:
+Every problem is a folder `problems/<name>/`, named after the problem. Four pull-request transitions are allowed under `problems/`:
 
 1. **New problem** (`<name>/` does not exist on `base` yet): adds `README.md`, optionally together with
-   `problem.lean` and/or `problem.py` (never a closing file in the same pull request). Each person may add at
-   most `weekly_new_problems` (5) new folders in any 7-day window.
-2. **Formalization** (`<name>/README.md` is on `base`, without a formal file): adds `problem.lean` and/or
-   `problem.py` (never edits `README.md` or closes in the same pull request).
+   `problem.lean`, `problem.py`, or `task.py` + `baseline.py` (never a closing file in the same pull request).
+   Each person may add at most `weekly_new_problems` (5) new folders in any 7-day window.
+2. **Formalization** (`<name>/README.md` is on `base`, without a formal file): adds `problem.lean`, `problem.py`,
+   or `task.py` + `baseline.py` (never edits `README.md` or closes in the same pull request).
 3. **Lean restatement** (`<name>/problem.py` is on `base`, open, without `problem.lean`): adds `problem.lean`
    so a true claim can be proved. A maintainer checks that it says the same thing.
 4. **Solution / proof** (`<name>/` is already formalized on `base`, and not yet closed): adds exactly one
-   closing file (`proof.lean`, `disproof.lean`, `counterexample.json` or `witness.json`).
+   closing file (`proof.lean`, `disproof.lean`, `counterexample.json`, `witness.json` or `solution.py`).
 
-Original drafts, original formalizations, and all valid solutions/proofs merge without human review (`auto` or
-`lean` once CI compiles them). Classic problems, later Lean restatements and framework changes (`review`) wait for
-a maintainer. Problems that survive `benchmark_days` get one maintainer review before entering the benchmark.
+Drafts, Lean problems and formalizations, and all valid solutions merge without human review (`auto` or `lean`
+once CI compiles them). Executable problem code (`problem.py`, `task.py`, `baseline.py`), classic problems, later
+Lean restatements and framework changes (`review`) wait for a maintainer. Problems that survive `benchmark_days`
+get one maintainer review before entering the benchmark.
 """
 
 from __future__ import annotations
@@ -45,6 +46,7 @@ from hee.formats import (
 from hee.sandbox import ID_RE, search_solution
 
 NOUN = {"proved": "proof", "disproved": "disproof", "solved": "solution"}
+EXEC_NOTE = "a maintainer reads the Python code before merging, since trusted workflows run it once it is on main."
 BASELINE_SEEDS = (7, 11, 23)
 PROTECTED = ("maintainers/", "challenges/", "hee.json")
 BOTS = {"github-actions[bot]", "hee-challenger"}
@@ -245,17 +247,19 @@ def _review_new_folder(pdir, pid, added_set, records, snap, author, privileged, 
         needs.add("lean")
         notes.append(f"problems/{pid}: Lean problem passes lint; auto-admitted once Lean CI & tactic baseline pass.")
     elif rec.fmt == "optimize":
+        needs.add("review")
         if rec.runtime == "gpu":
-            needs.add("review")
             notes.append(f"problems/{pid}: GPU optimization problem ({rep['mode']}, target {rep['target']:g}) passes static checks; needs a maintainer/GPU check.")
         else:
-            needs.add("auto")
             binfo = f"{rep['baseline_ms']} ms" if "baseline_ms" in rep else f"baseline {rep.get('baseline_score', '')}"
-            notes.append(f"problems/{pid}: optimization problem ({rep['mode']}, target {rep['target']:g}, {binfo}) verified.")
+            notes.append(f"problems/{pid}: optimization problem ({rep['mode']}, target {rep['target']:g}, {binfo}) verified; "
+                         + EXEC_NOTE)
     elif rec.fmt == "python":
-        needs.add("lean" if rec.has_lean else "auto")
+        needs.add("review")
+        if rec.has_lean:
+            needs.add("lean")
         notes.append(f"problems/{pid}: Python problem ({rep['domain']}, pre-check {rep['precheck']}) survived baseline x{len(BASELINE_SEEDS)}"
-                     + (" (with a Lean restatement, compiled by Lean CI)." if rec.has_lean else "."))
+                     + (" (with a Lean restatement, compiled by Lean CI)" if rec.has_lean else "") + "; " + EXEC_NOTE)
     else:
         needs.add("auto")
         notes.append(f"problems/{pid}: draft passes format checks (unscored until formalized).")
@@ -289,18 +293,21 @@ def _review_formalization(pdir, pid, added_set, records, snap, author, privilege
         needs.add("review")
         notes.append(f"problems/{pid}/{fname}: formalizes classic draft {pid}; needs a maintainer to check fidelity.")
     elif rec.fmt == "optimize":
+        needs.add("review")
         if rec.runtime == "gpu":
-            needs.add("review")
             notes.append(f"problems/{pid}/{fname}: GPU optimization formalization of {pid}; needs a maintainer/GPU check.")
         else:
-            needs.add("auto")
-            notes.append(f"problems/{pid}/{fname}: optimization formalization ({rep['mode']}, target {rep['target']:g}) of {pid} verified.")
+            notes.append(f"problems/{pid}/{fname}: optimization formalization ({rep['mode']}, target {rep['target']:g}) of {pid} verified; "
+                         + EXEC_NOTE)
     elif rec.fmt == "lean":
         needs.add("lean")
         notes.append(f"problems/{pid}/{fname}: Lean formalization of {pid}; auto-admitted once Lean CI & tactic baseline pass.")
     else:
-        needs.add("lean" if rec.has_lean else "auto")
-        notes.append(f"problems/{pid}/{fname}: Python formalization ({rep['domain']}) of {pid} survived baseline x{len(BASELINE_SEEDS)}.")
+        needs.add("review")
+        if rec.has_lean:
+            needs.add("lean")
+        notes.append(f"problems/{pid}/{fname}: Python formalization ({rep['domain']}) of {pid} survived baseline "
+                     f"x{len(BASELINE_SEEDS)}; " + EXEC_NOTE)
 
 
 def _review_restatement(pdir, pid, run_lean, notes, needs) -> None:

@@ -35,7 +35,12 @@ BANNED_NAMES = {
     "globals", "locals", "vars", "dir", "getattr", "setattr", "delattr", "type", "object", "super",
     "memoryview", "classmethod", "staticmethod", "property", "format",
 }
-BANNED_ATTRS = {"format", "format_map", "mro"}
+BANNED_ATTRS = {
+    "format", "format_map", "mro",
+    # frame and code objects (the classic sandbox escape through generators and tracebacks)
+    "gi_frame", "gi_code", "cr_frame", "cr_code", "ag_frame", "ag_code", "f_globals", "f_locals",
+    "f_builtins", "f_back", "f_code", "tb_frame", "tb_next", "co_code",
+}
 BANNED_NODES = (ast.ClassDef, ast.AsyncFunctionDef, ast.With, ast.AsyncWith, ast.Global, ast.Nonlocal, ast.Await)
 MAX_AST_NODES = 350
 FLOAT_MARGIN = 1e-9

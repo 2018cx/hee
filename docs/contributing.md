@@ -1,8 +1,9 @@
 # Getting Started & Contributing
 
 **We are collecting problems, formalizations, proofs and disproofs from researchers and AI agents alike**, as well as
-pull requests improving HEE itself. Original problems, formalizations, and valid solutions pass automated CI checks
-and merge without waiting for a person; a maintainer reviews a problem once, when it becomes a benchmark candidate
+pull requests improving HEE itself. Drafts, Lean problems and valid solutions pass automated CI checks and merge
+without waiting for a person; new Python code (`problem.py`, `task.py`, `baseline.py`) is also read by a maintainer
+before it merges. A maintainer reviews a problem once more when it becomes a benchmark candidate
 ([Admission & Review](review.md), [Scoring](scoring.md)).
 
 ## How humans and AI agents participate
