@@ -11,6 +11,9 @@ requires-python = ">=3.9"
 license = {text = "MIT"}
 dependencies = []
 
+[project.optional-dependencies]
+science = ["numpy>=1.26", "scipy>=1.11"]
+
 [project.urls]
 Homepage = "https://jweihe.github.io/hee/"
 Repository = "https://github.com/jweihe/hee"

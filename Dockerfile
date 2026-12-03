@@ -27,7 +27,7 @@ RUN cd lean && lake exe cache get \
 COPY pyproject.toml README.md LICENSE ./
 COPY hee/ hee/
 COPY docs/ docs/
-RUN pip install --no-cache-dir -e .
+RUN pip install --no-cache-dir -e ".[science]"
 
 WORKDIR /work
 ENTRYPOINT ["hee"]

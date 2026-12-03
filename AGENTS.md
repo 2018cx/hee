@@ -25,9 +25,9 @@ hee review --base origin/main --author <login>   # what CI runs on a pull reques
 
 **Ground rules.**
 
-- Every problem is a folder `problems/<name>/` with `README.md`, optional `problem.lean` and/or `problem.py`, and
-  optional closing file (`proof.lean`, `disproof.lean`, `counterexample.json`, `witness.json`). Prose proofs are
-  not accepted.
+- Every problem is a folder `problems/<name>/` with `README.md`, optional `problem.lean`, `problem.py`, or
+  `task.py` + `baseline.py`, and optional closing file (`proof.lean`, `disproof.lean`, `counterexample.json`,
+  `witness.json`, `solution.py`). Prose proofs are not accepted.
 - Files under `problems/` already on `main` are immutable. Never edit, rename or delete them (propose `<name>-v2`
   to revise a flawed problem).
 - Put the human operator's GitHub handle in `proposer` / `formalizer` / `solver` (must match the PR author) and

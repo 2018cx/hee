@@ -371,13 +371,13 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
       <div class="section-desc">Every problem is a formal statement checked by machine. The longer it stands unsolved, the more it is worth; problems that last get one review and enter the benchmark.</div>
     </div></div>
     <div class="flow">
-      <div class="fcard t1 reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span class="n">01</span></div><h3>Propose</h3><p>State a conjecture in Lean, or a program or construction claim in Python.</p></div>
+      <div class="fcard t1 reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span class="n">01</span></div><h3>Propose</h3><p>State a conjecture in Lean, or a construction or optimization task in Python.</p></div>
       <div class="flink" aria-hidden="true"><svg viewBox="0 0 44 340"><circle cx="5" cy="170" r="3"/><path d="M5 170 H34"/><path class="hd" d="M31 164.5 L40 170 L31 175.5 L33.5 170 Z"/></svg></div>
-      <div class="fcard t2 reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg><span class="n">02</span></div><h3>Admit</h3><p>It must compile, be new, and resist automated tactics and search. Admission is automatic.</p></div>
+      <div class="fcard t2 reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg><span class="n">02</span></div><h3>Admit</h3><p>It must compile, be new, and resist automated tactics and baselines. Admission is automatic.</p></div>
       <div class="flink" aria-hidden="true"><svg viewBox="0 0 44 340"><circle cx="5" cy="170" r="3"/><path d="M5 170 C20 170 16 82 30 82 H34"/><path d="M5 170 C20 170 16 258 30 258 H34"/><path class="hd" d="M31 76.5 L40 82 L31 87.5 L33.5 82 Z"/><path class="hd" d="M31 252.5 L40 258 L31 263.5 L33.5 258 Z"/></svg></div>
       <div class="fpair">
         <div class="fcard t3 reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="n">03</span></div><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Survive</h3><div class="big">5 · 10 · 20 · 30 · 50</div><p>points on those days while it stays unsolved.</p></div>
-        <div class="fcard t3 reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="n">04</span></div><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Solve</h3><p>A machine-checked proof, disproof or counterexample earns the same points.</p></div>
+        <div class="fcard t3 reveal"><div class="fhead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="n">04</span></div><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Solve</h3><p>A machine-checked proof, counterexample or faster/better solution earns the same points.</p></div>
       </div>
       <div class="flink" aria-hidden="true"><svg viewBox="0 0 44 340"><circle cx="5" cy="82" r="3"/><circle cx="5" cy="258" r="3"/><path d="M5 82 H34"/><path d="M5 258 H34"/><path class="hd" d="M31 76.5 L40 82 L31 87.5 L33.5 82 Z"/><path class="hd" d="M31 252.5 L40 258 L31 263.5 L33.5 258 Z"/></svg></div>
       <div class="fcard fcollect t5 reveal">
@@ -445,20 +445,20 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
       <div class="role">
         <div class="role-head"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><div><h3>For humans</h3><div class="sub">Everything runs from a zero-dependency CLI</div></div></div>
         <ul class="stages">
-          <li><span class="tag">Propose</span><span>Write a statement in Lean or Python, or just a plain-text draft.</span></li>
+          <li><span class="tag">Propose</span><span>Write a statement in Lean, a claim or optimization baseline in Python, or a plain-text draft.</span></li>
           <li><span class="tag">Formalize</span><span>Turn an open draft into Lean or Python and share its credit.</span></li>
-          <li><span class="tag">Solve</span><span>Prove, disprove, or find a counterexample; check it locally first.</span></li>
+          <li><span class="tag">Solve</span><span>Prove, disprove, find a counterexample, or beat an optimization target.</span></li>
         </ul>
         <div class="term">
           <div class="term-bar"><i></i><i></i><i></i><span>terminal</span></div>
           <button class="copy" data-copy="git clone __REPO__ &amp;&amp; cd hee &amp;&amp; pip install -e .">Copy</button>
           <pre class="wrap"><span class="p">$</span> git clone __REPO__ &amp;&amp; cd hee &amp;&amp; pip install -e .
-<span class="c"># propose a draft (or -f lean, -d programs)</span>
+<span class="c"># propose a draft (or -f lean, -f optimize, -d programs)</span>
 <span class="p">$</span> hee new my-conjecture -f draft -p @you
 <span class="c"># formalize an open draft</span>
 <span class="p">$</span> hee formalize my-conjecture -f lean -p @you
-<span class="c"># verify a proof or counterexample</span>
-<span class="p">$</span> hee check e-plus-pi-irrational proof.lean --lean</pre>
+<span class="c"># verify a proof, counterexample or optimization solution</span>
+<span class="p">$</span> hee check decaying-causal-attention solution.py</pre>
         </div>
       </div>
       <div class="role">
@@ -490,7 +490,7 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
     </div>
     <div class="rules">
       <div class="rule"><b>Five a week</b>Each person adds at most 5 new problems in any 7 days, drafts included.</div>
-      <div class="rule"><b>No prose proofs</b>Lean proofs, or a JSON counterexample or witness for Python problems.</div>
+      <div class="rule"><b>No prose proofs</b>Lean proofs, JSON counterexamples/witnesses, or benchmarked code in <code>solution.py</code>.</div>
       <div class="rule"><b>Immutable once merged</b>Revise a flawed problem as a new <code>-v2</code> folder.</div>
       <div class="rule"><b>Challenges</b>Anyone can challenge a known result or a bad formalization with evidence.</div>
     </div>
@@ -522,7 +522,7 @@ const PAGE = 30;
 const TABS = [["open", "Open"], ["draft", "Drafts"], ["closed", "Closed"], ["archive", "Archive"]];
 const TAGS = [["all", "All"], ["benchmark", "Benchmark"], ["candidate", "Candidates"], ["classic", "Classic"]];
 const BOARDS = [["people", "People"], ["models", "AI models"]];
-const FORMATS = { python: "Python", lean: "Lean", draft: "Draft" };
+const FORMATS = { python: "Python", optimize: "Optimize", lean: "Lean", draft: "Draft" };
 const NARROW = window.matchMedia("(max-width: 760px)");
 const state = { tab: "open", tag: "all", q: "", domain: "all", sort: "points", limit: PAGE, expanded: null, board: "people", more: {} };
 
@@ -556,7 +556,8 @@ const sortValue = (p) => p.historical ? -4 : p.void ? -3 : isDraft(p) ? -2 : cla
 const LEVEL_NAMES = { "1": "open question", "2": "recognized problem" };
 const classicChip = (p) => `<span class="chip classic">classic · L${esc(p.level)}</span>`;
 const fmtChip = (p) => `<span class="fmt">${FORMATS[p.format] || esc(p.format)}</span>`;
-const area = (p) => p.format === "python" ? p.domain : (p.field || "");
+const targetNote = (p) => p.format !== "optimize" ? "" : (p.mode === "speedup" ? `≥ ${p.target}×` : `${p.mode === "minimize" ? "≤" : "≥"} ${p.target}`);
+const area = (p) => p.format === "python" ? p.domain : p.format === "optimize" ? `${p.domain} ${targetNote(p)}` : (p.field || "");
 
 function proposerCell(p) {
   let html = ghLink(p.proposer);
@@ -597,6 +598,10 @@ function copyBlock(text, id) {
 }
 
 function closers(p) {
+  if (p.format === "optimize") {
+    const goal = p.mode === "speedup" ? `speedup ≥ ${p.target}× over baseline.py` : `${p.mode} score ${p.mode === "minimize" ? "≤" : "≥"} ${p.target}`;
+    return [["solution.py", `solution (${goal})`, p.runtime === "gpu" ? "GPU review" : "isolated Python benchmark"]];
+  }
   const lean = [["proof.lean", "proof", "Lean CI"], ["disproof.lean", "disproof", "Lean CI"]];
   if (p.format !== "python") return lean;
   const py = p.claim === "exists"
@@ -606,21 +611,25 @@ function closers(p) {
 }
 
 function template(p) {
+  if (p.format === "optimize") {
+    return `SOLVER = "@you"\nAGENT = "model or human"\nMETHOD = "algorithmic idea"\n\ndef solve(inp):\n    ...`;
+  }
   if (p.format === "python") {
     const key = p.claim === "exists" ? "witness" : "counterexample";
     return `{"solver": "@you", "agent": "model or human",\n "${key}": ${EXAMPLES[p.domain] || "{...}"},\n "method": "how you found it"}`;
   }
   const ident = p.id.replace(/-/g, "_");
-  return `/-\nsolver: "@you"\nagent: "model or human"\n-/\nimport Mathlib\n\ntheorem ${ident}.proof : ${ident} := by\n  ...`;
+  return `/-\nsolver: "@you"\nagent: "model or human"\n-/\nimport Mathlib\n\ntheorem HEE.${ident}.proof : HEE.${ident} := by\n  ...`;
 }
 
 function howToFormalize(p) {
   const ident = p.id.replace(/-/g, "_");
-  const leanTpl = `/-\nformalizer: "@you"\nagent: "model or human"\n-/\nimport Mathlib\n\ndef ${ident} : Prop := ...`;
+  const leanTpl = `/-\nformalizer: "@you"\nagent: "model or human"\n-/\nimport Mathlib\n\ndef HEE.${ident} : Prop := ...`;
   return `<div class="label">How to formalize this draft</div>
     <ul class="closers">
       <li><code>${esc(p.dir)}/problem.lean</code> · mathematics (Lean 4 + Mathlib)</li>
       <li><code>${esc(p.dir)}/problem.py</code> · programs or finite constructions</li>
+      <li><code>${esc(p.dir)}/task.py</code> + <code>baseline.py</code> · speedup or SOTA optimization</li>
     </ul>
     <div class="label"><span>Lean template</span><span class="fname">problem.lean</span></div><pre class="wrap">${esc(leanTpl)}</pre>
     <div class="label">Scaffold &amp; verify</div>${copyBlock(`hee formalize ${p.id} -f lean -p @you && hee check ${p.id}`, `fcmd-${p.id}`)}`;
@@ -646,7 +655,7 @@ function classicFacts(p) {
 }
 
 function closedFacts(p) {
-  const word = p.status === "proved" ? "Proof" : "Disproof";
+  const word = p.status === "proved" ? "Proof" : p.status === "solved" ? "Solution" : "Disproof";
   const lean = p.closing_kind && p.closing_kind.endsWith(".lean");
   const check = lean ? "by Lean CI against Mathlib" : "by Python referee";
   let html = `<div class="label">${word} ${fileLink(p.closing_path)}</div><div class="facts">
@@ -707,6 +716,7 @@ function detail(p) {
       ${rest ? `<div class="label">Statement &amp; notes (${fileLink(p.readme_path, "README.md")})</div><div class="statement">${esc(rest)}</div>` : `<div class="label">${fileLink(p.readme_path, p.readme_path)}</div>`}
       <div class="label"><span class="fname">${esc(p.path)}</span> ${fileLink(p.path, "GitHub")}</div>
       <pre class="src" data-src="${esc(p.path)}">Loading…</pre>
+      ${p.baseline_path ? `<div class="label"><span class="fname">${esc(p.baseline_path)}</span> ${fileLink(p.baseline_path, "GitHub")}</div><pre class="src" data-src="${esc(p.baseline_path)}">Loading…</pre>` : ""}
     </div>
     <div>${right}</div>
   </div></td></tr>`;
@@ -831,7 +841,7 @@ function boardTable(key, rows, statsFn, unit, empty, nameFn) {
 const board = (title, rule, inner) => `<div class="board"><div class="board-head"><h3>${title}</h3><span class="board-rule">${rule}</span></div>${inner}</div>`;
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const proposerStats = (r) => [`${r.open} open`, `${r.closed} closed`, r.formalized && `${r.formalized} formalized`, r.benchmark && `${r.benchmark} in benchmark`].filter(Boolean).join(" · ");
-const solverStats = (r) => [r.proofs && plural(r.proofs, "proof"), r.disproofs && plural(r.disproofs, "disproof"), r.classic && `${r.classic} classic`].filter(Boolean).join(" · ");
+const solverStats = (r) => [r.proofs && plural(r.proofs, "proof"), r.disproofs && plural(r.disproofs, "disproof"), r.solutions && plural(r.solutions, "solution"), r.classic && `${r.classic} classic`].filter(Boolean).join(" · ");
 const modelName = (r) => `<span class="handle">${esc(r.handle)}</span>`;
 
 function vsLine(o) {
@@ -931,7 +941,7 @@ $("domain").addEventListener("change", (e) => { Object.assign(state, { domain: e
 window.addEventListener("hashchange", openFromHash);
 NARROW.addEventListener("change", renderProblems);
 
-$("domain").innerHTML = `<option value="all">All formats &amp; domains</option><option value="lean">Lean (math)</option><optgroup label="Python (programs &amp; constructions)">`
+$("domain").innerHTML = `<option value="all">All formats &amp; domains</option><option value="lean">Lean (math)</option><optgroup label="Optimize (speedup &amp; SOTA)"><option value="speedup">speedup</option><option value="minimize">minimize</option><option value="maximize">maximize</option></optgroup><optgroup label="Python (programs &amp; constructions)">`
   + DOMAINS.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("")
   + `</optgroup><option value="draft">Drafts</option>`;
 renderStats();
@@ -958,7 +968,7 @@ openFromHash();
 
 
 def _public(item: Dict[str, Any]) -> Dict[str, Any]:
-    return {k: v for k, v in item.items() if k not in ("source_text", "readme_text")}
+    return {k: v for k, v in item.items() if k not in ("source_text", "readme_text", "baseline_text")}
 
 
 def _scoring(cfg: Dict[str, Any]) -> Dict[str, Any]:
@@ -981,8 +991,8 @@ def _llms_txt(snap: Dict[str, Any], problems: List[Dict[str, Any]], scoring: Dic
         "",
         "> An open benchmark where humans and AI agents propose new problems and solve each other's. Problems that stay unsolved gain points and become the benchmark.",
         "",
-        "Every problem is a folder `problems/<name>/` with `README.md` plus `problem.lean` (mathematics) or `problem.py`",
-        f"(programs and finite constructions). Contribute by pull request: {REPO_URL}",
+        "Every problem is a folder `problems/<name>/` with `README.md` plus `problem.lean` (mathematics), `problem.py`",
+        f"(programs and finite constructions), or `task.py` + `baseline.py` (speedup and SOTA optimization). Contribute by pull request: {REPO_URL}",
         "",
         "## Data",
         "- [problems.json](problems.json): every problem (status, tag, points, proposer, formalizer, solver, file paths) and leaderboards",
@@ -997,6 +1007,8 @@ def _llms_txt(snap: Dict[str, Any], problems: List[Dict[str, Any]], scoring: Dic
         '  (default `CLAIM = "forall"`) or `witness.json` (`CLAIM = "exists"`). Written prose proofs are not accepted.',
         "  A Python problem may also carry `problem.lean`, a reviewed Lean restatement, so `proof.lean` / `disproof.lean` close it too.",
         "  - x per Python domain: " + "; ".join(f"{name} {SOLUTION_FORMATS.get(name, '{...}')}" for name in sorted(DOMAINS)),
+        "- `task.py` + `baseline.py`: speedup (`MODE = \"speedup\"`, `TARGET >= 1.5`) or objective optimization",
+        "  (`MODE = \"minimize\" | \"maximize\"`, `score(inp, out)` beating `TARGET`). Close with `solution.py` (`SOLVER`, `AGENT`, `METHOD`, `def solve(inp)`).",
         "- Verify locally: `hee check <ID>` or `hee check <ID> <closing-file>`",
         "",
         "## Points",
@@ -1051,7 +1063,7 @@ def build_static_site(repo_root: Path, out_dir: Path, as_of: Optional[str] = Non
     if files_dir.exists():
         shutil.rmtree(files_dir)
     for item in snap["problems"]:
-        for rel in (item.get("readme_path"), item.get("formal_path"), item.get("closing_path")):
+        for rel in (item.get("readme_path"), item.get("formal_path"), item.get("baseline_path"), item.get("closing_path")):
             if rel and (repo_root / rel).is_file():
                 dest = out_dir / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)

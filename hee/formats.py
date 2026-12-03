@@ -4,18 +4,20 @@ Every problem lives in its own folder `problems/<name>/`, named after the proble
 
 ```
 problems/collatz-conjecture/
-├── README.md                              natural-language statement + YAML metadata (always present)
-├── problem.lean | problem.py              formal statement (starts scoring once merged)
-└── proof.lean | disproof.lean | counterexample.json | witness.json   closing file (at most one)
+├── README.md                                          natural-language statement + YAML metadata (always present)
+├── problem.lean | problem.py | (task.py + baseline.py) formal statement (starts scoring once merged)
+└── proof.lean | disproof.lean | counterexample.json | witness.json | solution.py   closing file (at most one)
 ```
 
-* Without `problem.lean` or `problem.py`, the entry is an unscored **draft**.
+* Without a formal file, the entry is an unscored **draft**.
 * With `problem.lean` (mathematics), it can be closed by `proof.lean` (`proved`) or `disproof.lean` (`disproved`),
   both verified by Lean 4 + Mathlib.
 * With `problem.py` (programs and finite constructions), it can be closed by `counterexample.json` (`disproved`,
   for default `CLAIM = "forall"`) or `witness.json` (`proved`, for `CLAIM = "exists"`), verified by Python.
   A Python problem may also carry `problem.lean`, a Lean restatement of the same claim; then `proof.lean` or
   `disproof.lean` closes it too, so a true `forall` claim can be proved.
+* With `task.py` + `baseline.py` (algorithmic speedup, numerical/combinatorial optimization, or lightweight ML SOTA),
+  it is closed by `solution.py` (`solved`) once verified in an isolated subprocess against `TARGET`.
 * Written prose proofs are not accepted.
 """
 
@@ -25,9 +27,20 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from hee import lean
+from hee.optimize import (
+    BASELINE_FILE,
+    RUNTIMES,
+    SOLUTION_FILE,
+    TASK_FILE,
+    OptimizeSpec,
+    fingerprint_optimize,
+    load_optimize_spec,
+    read_optimize_closer,
+    validate_optimize_problem,
+)
 from hee.sandbox import (
     HANDLE_RE,
     ID_RE,
@@ -42,15 +55,18 @@ from hee.sandbox import (
 )
 
 README_FILE = "README.md"
-FORMAL_FILES = ("problem.lean", "problem.py")
+FORMAL_FILES = ("problem.lean", "problem.py", TASK_FILE)
+AUX_FORMAL_FILES = (BASELINE_FILE,)
+ALL_FORMAL_FILES = (*FORMAL_FILES, *AUX_FORMAL_FILES)
 # filename -> outcome
 CLOSER_FILES: Dict[str, str] = {
     "proof.lean": "proved",
     "disproof.lean": "disproved",
     "counterexample.json": "disproved",
     "witness.json": "proved",
+    SOLUTION_FILE: "solved",
 }
-ALLOWED_PROBLEM_FILES = {README_FILE, *FORMAL_FILES, *CLOSER_FILES}
+ALLOWED_PROBLEM_FILES = {README_FILE, *ALL_FORMAL_FILES, *CLOSER_FILES}
 
 
 def is_closing_file(name: str) -> bool:
@@ -58,7 +74,7 @@ def is_closing_file(name: str) -> bool:
 
 
 def is_formal_file(name: str) -> bool:
-    return name in FORMAL_FILES
+    return name in ALL_FORMAL_FILES
 
 
 def folder_id_of_rel(rel_path: str) -> Optional[str]:
@@ -82,8 +98,8 @@ class Record:
     dir: Path
     readme_path: Path
     formal_path: Optional[Path]
-    fmt: str  # draft | lean | python
-    area: str  # "draft", "lean", or Python domain name ("programs", "graphs", "geometry", ...)
+    fmt: str  # draft | lean | python | optimize
+    area: str  # "draft", "lean", Python domain ("programs", ...), or optimize mode ("speedup" | "minimize" | "maximize")
     field_name: str
     statement: str
     proposer: str
@@ -94,6 +110,8 @@ class Record:
     readme_text: str
     formal_text: str
     py: Optional[Problem] = None
+    opt: Optional[OptimizeSpec] = None
+    baseline_text: str = ""
     lean_text: str = ""  # problem.lean: the statement itself, or a Lean restatement of a Python problem
 
     @property
@@ -130,10 +148,16 @@ class Record:
         return self.meta.get("claim", "statement")
 
     @property
+    def runtime(self) -> str:
+        return str(self.meta.get("runtime", "cpu"))
+
+    @property
     def is_draft(self) -> bool:
         return self.formal_path is None
 
     def allowed_closers(self) -> Dict[str, str]:
+        if self.fmt == "optimize":
+            return {SOLUTION_FILE: "solved"}
         out: Dict[str, str] = {}
         if self.fmt == "python":
             out = {"witness.json": "proved"} if self.claim == "exists" else {"counterexample.json": "disproved"}
@@ -165,6 +189,9 @@ def load_record(problem_dir: Path, include_formal: bool = True) -> Record:
     statement = body.strip()
 
     historical = _bool(raw.get("historical", ""))
+    runtime = (raw.get("runtime", "") or "cpu").strip().lower()
+    if runtime not in RUNTIMES:
+        raise ValueError(f"{pid}/{README_FILE}: runtime must be one of {RUNTIMES}, got {runtime!r}.")
     meta = validate_meta(
         {
             "tag": raw.get("tag", "original") or "original",
@@ -177,9 +204,18 @@ def load_record(problem_dir: Path, include_formal: bool = True) -> Record:
         },
         f"{pid}/{README_FILE}",
     )
+    meta["runtime"] = runtime
     proposer = check_handle(raw.get("proposer", ""), "proposer", f"{pid}/{README_FILE}", historical)
     proposer_agent = raw.get("agent", "")
     field_name = raw.get("field", "")
+
+    if include_formal:
+        has_task = (pdir / TASK_FILE).is_file()
+        has_base = (pdir / BASELINE_FILE).is_file()
+        if has_task != has_base:
+            raise ValueError(f"{pid}: optimization problems require both `{TASK_FILE}` and `{BASELINE_FILE}`.")
+        if has_task and ((pdir / "problem.py").is_file() or (pdir / "problem.lean").is_file()):
+            raise ValueError(f"{pid}: cannot combine `{TASK_FILE}` with `problem.py` or `problem.lean`.")
 
     present_formals = [pdir / f for f in FORMAL_FILES if (pdir / f).is_file()] if include_formal else []
 
@@ -190,9 +226,21 @@ def load_record(problem_dir: Path, include_formal: bool = True) -> Record:
             formalizer="", formalizer_agent="", meta=meta, readme_text=readme_text, formal_text="",
         )
 
-    # `problem.py` is the primary statement when both exist; `problem.lean` is then its Lean restatement.
+    # `problem.py` is the primary statement when combined with `problem.lean` (its Lean restatement).
     fpath = present_formals[-1]
     ftext = fpath.read_text(encoding="utf-8")
+    if fpath.name == TASK_FILE:
+        spec = load_optimize_spec(pdir, pid, default_formalizer=proposer, runtime=runtime, historical=historical)
+        fagent = spec.agent or (proposer_agent if spec.formalizer.lower() == proposer.lower() else "")
+        meta = dict(meta, claim=spec.mode, target=spec.target, runtime=spec.runtime)
+        btext = spec.baseline_path.read_text(encoding="utf-8")
+        return Record(
+            id=pid, dir=pdir, readme_path=readme, formal_path=fpath, fmt="optimize", area=spec.mode,
+            field_name=field_name, statement=statement, proposer=proposer, proposer_agent=proposer_agent,
+            formalizer=spec.formalizer, formalizer_agent=fagent, meta=meta, readme_text=readme_text,
+            formal_text=ftext, opt=spec, baseline_text=btext,
+        )
+
     lean_path = pdir / "problem.lean"
     lean_text = lean_path.read_text(encoding="utf-8") if include_formal and lean_path.is_file() else ""
     if fpath.name == "problem.lean":
@@ -220,13 +268,21 @@ def load_record(problem_dir: Path, include_formal: bool = True) -> Record:
     )
 
 
-def validate_record(problem_dir: Path) -> Dict[str, Any]:
-    """Static checks for one problem folder (no Lean toolchain needed)."""
+def validate_record(problem_dir: Path, allow_fast_baseline: bool = False) -> Dict[str, Any]:
+    """Static + baseline checks for one problem folder (no Lean toolchain needed)."""
     rec = load_record(problem_dir)
     if not rec.historical:
         check_problem_id(rec.id)
     if len(rec.statement) < 20 or "TODO" in rec.statement or "TODO" in rec.readme_text:
         raise ValueError(f"{rec.id}: write the full problem statement in {README_FILE} (and remove TODOs).")
+    if rec.fmt == "optimize":
+        assert rec.opt is not None
+        rep = validate_optimize_problem(
+            rec.dir, problem_id=rec.id, default_formalizer=rec.proposer, runtime=rec.opt.runtime,
+            historical=rec.historical, allow_fast_baseline=allow_fast_baseline,
+        )
+        rep.update(proposer=rec.proposer, tag=rec.tag)
+        return rep
     if rec.fmt == "lean":
         if "TODO" in rec.formal_text:
             raise ValueError(f"{rec.id}: remove TODOs from problem.lean.")
@@ -249,14 +305,19 @@ def validate_record(problem_dir: Path) -> Dict[str, Any]:
     return {"problem_id": rec.id, "format": "draft", "domain": "draft", "proposer": rec.proposer, "tag": rec.tag}
 
 
-def read_closer(rec: Record, path: Path, run_lean: bool = False) -> Dict[str, Any]:
-    """Validate a closing file (`proof.lean`, `disproof.lean`, `counterexample.json`, `witness.json`)."""
+def read_closer(rec: Record, path: Path, run_lean: bool = False, run_bench: bool = True) -> Dict[str, Any]:
+    """Validate a closing file (`proof.lean`, `disproof.lean`, `counterexample.json`, `witness.json`, `solution.py`)."""
     if rec.is_draft:
-        raise ValueError(f"{rec.id} is an unformalized draft; formalize it with problem.lean or problem.py first.")
+        raise ValueError(
+            f"{rec.id} is an unformalized draft; formalize it with problem.lean, problem.py, or task.py + baseline.py first."
+        )
     allowed = rec.allowed_closers()
     if path.name not in allowed:
         names = ", ".join(sorted(allowed))
         raise ValueError(f"{path.name}: {rec.id} ({rec.fmt}) can only be closed by {names}.")
+    if path.name == SOLUTION_FILE:
+        assert rec.opt is not None
+        return read_optimize_closer(rec.opt, path, run_bench=run_bench)
     outcome = allowed[path.name]
     info: Dict[str, Any] = {"outcome": outcome, "machine": True, "path": path, "kind": path.name}
     if path.suffix == ".json":
@@ -277,6 +338,8 @@ def read_closer(rec: Record, path: Path, run_lean: bool = False) -> Dict[str, An
 
 def fingerprint_record(rec: Record) -> str:
     """Structural fingerprint of the formal statement (or normalized prose while still a draft)."""
+    if rec.opt is not None:
+        return "opt:" + fingerprint_optimize(rec.opt)
     if rec.py is not None:
         from hee.sandbox import fingerprint
 

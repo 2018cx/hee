@@ -15,15 +15,17 @@ from hee.arena import export_benchmark_release, load_arena_snapshot, parse_steps
 from hee.config import is_maintainer, load_config
 from hee.formats import (
     ALLOWED_PROBLEM_FILES,
+    BASELINE_FILE,
     CLOSER_FILES,
-    FORMAL_FILES,
     README_FILE,
+    TASK_FILE,
     fingerprint_record,
     load_record,
     problem_dirs,
     read_closer,
     validate_record,
 )
+from hee.optimize import validate_optimize_problem
 from hee.primitives import DOMAINS
 from hee.review import review_pull_request
 from hee.sandbox import ID_RE, check_problem_id, evaluate_solution, extract_solution_payload, search_solution
@@ -71,8 +73,42 @@ agent: human
 -/
 import Mathlib
 
-def {ident} : Prop :=
+def HEE.{ident} : Prop :=
   sorry -- TODO replace with the proposition (no proofs in problem.lean)
+"""
+
+TASK_TEMPLATE = """import random
+
+FORMALIZER = "{formalizer}"
+AGENT = "human"
+MODE = "minimize"  # "speedup", "minimize", or "maximize"
+TARGET = 1.0       # TODO: set strict target (speedup >= 1.5, or objective threshold baseline fails)
+CASES = 6
+TIME_LIMIT_S = 15.0
+
+
+def generate(seed: int):
+    rng = random.Random(seed)
+    # TODO: generate one deterministic benchmark instance
+    return [rng.uniform(-1.0, 1.0) for _ in range(128)]
+
+
+def verify(inp, out, ref_out) -> bool:
+    # TODO: check structural and numerical validity of `out`
+    return isinstance(out, list) and len(out) == len(inp)
+
+
+def score(inp, out) -> float:
+    # Required for "minimize" / "maximize"; omit for "speedup"
+    return sum((a - b) ** 2 for a, b in zip(inp, out)) / len(inp)
+"""
+
+BASELINE_TEMPLATE = """FORMALIZER = "{formalizer}"
+
+
+def solve(inp):
+    # TODO: clean, working reference implementation
+    return [0.0 for _ in inp]
 """
 
 
@@ -120,7 +156,7 @@ def cmd_ls(args: argparse.Namespace) -> int:
     elif args.drafts:
         rows, label = [r for r in rows if not r["historical"] and r["status"] == "draft" and not r.get("void")], "Draft"
     elif args.closed:
-        rows, label = [r for r in rows if not r["historical"] and r["status"] in ("proved", "disproved")], "Closed"
+        rows, label = [r for r in rows if not r["historical"] and r["status"] in ("proved", "disproved", "solved")], "Closed"
     elif args.candidates:
         rows, label = [r for r in rows if r.get("stage") == "candidate"], "Candidate"
     elif args.benchmark:
@@ -168,7 +204,7 @@ def cmd_scores(args: argparse.Namespace) -> int:
     print("credited to its proposer, its formalizer and the solver who closes it;")
     print(f"solving a formalized classic problem earns the points of its level ({levels}).\n")
     _board("Proposers & formalizers", snap["proposers"], ["open", "closed", "formalized", "benchmark"], args.top)
-    _board("Solvers", snap["solvers"], ["disproofs", "proofs", "classic"], args.top)
+    _board("Solvers", snap["solvers"], ["disproofs", "proofs", "solutions", "classic"], args.top)
     _board("Models (challenger bot)", snap["models"], ["solved", "classic", "rounds", "survived"], args.top)
     t = snap["totals"]
     print(
@@ -191,7 +227,7 @@ def cmd_new(args: argparse.Namespace) -> int:
     pdir = root / "problems" / problem_id
     if pdir.exists():
         raise SystemExit(f"hee: {problem_id} already exists.")
-    field_hint = args.domain if fmt == "python" else "mathematics"
+    field_hint = args.domain if fmt == "python" else ("optimization" if fmt == "optimize" else "mathematics")
     pdir.mkdir(parents=True)
     (pdir / README_FILE).write_text(README_TEMPLATE.format(proposer=args.proposer, field=field_hint), encoding="utf-8")
     created = [str((pdir / README_FILE).relative_to(root))]
@@ -202,6 +238,10 @@ def cmd_new(args: argparse.Namespace) -> int:
             encoding="utf-8",
         )
         created.append(str((pdir / "problem.py").relative_to(root)))
+    elif fmt == "optimize":
+        (pdir / TASK_FILE).write_text(TASK_TEMPLATE.format(formalizer=args.proposer), encoding="utf-8")
+        (pdir / BASELINE_FILE).write_text(BASELINE_TEMPLATE.format(formalizer=args.proposer), encoding="utf-8")
+        created.extend([str((pdir / TASK_FILE).relative_to(root)), str((pdir / BASELINE_FILE).relative_to(root))])
     elif fmt == "lean":
         (pdir / "problem.lean").write_text(
             LEAN_TEMPLATE.format(formalizer=args.proposer, ident=problem_id.replace("-", "_")),
@@ -209,7 +249,7 @@ def cmd_new(args: argparse.Namespace) -> int:
         )
         created.append(str((pdir / "problem.lean").relative_to(root)))
     print("Created " + ", ".join(created))
-    tail = f" && hee run {problem_id}" if fmt == "python" else ""
+    tail = f" && hee run {problem_id}" if fmt in ("python", "optimize") else ""
     print(f"Fill in the TODOs, then run:  hee check {problem_id}{tail}")
     return 0
 
@@ -230,11 +270,18 @@ def cmd_formalize(args: argparse.Namespace) -> int:
             PY_TEMPLATE.format(domain=args.domain, cls=cls, var=var, formalizer=args.formalizer, domain_expr=dom, check_expr=chk),
             encoding="utf-8",
         )
+        created = [out]
+    elif fmt == "optimize":
+        t_out, b_out = pdir / TASK_FILE, pdir / BASELINE_FILE
+        t_out.write_text(TASK_TEMPLATE.format(formalizer=args.formalizer), encoding="utf-8")
+        b_out.write_text(BASELINE_TEMPLATE.format(formalizer=args.formalizer), encoding="utf-8")
+        created = [t_out, b_out]
     else:
         out = pdir / "problem.lean"
         out.write_text(LEAN_TEMPLATE.format(formalizer=args.formalizer, ident=rec.id.replace("-", "_")), encoding="utf-8")
-    print(f"Created {out.relative_to(root)}")
-    print(f"Edit {out.name} and verify with:  hee check {rec.id}")
+        created = [out]
+    print("Created " + ", ".join(str(p.relative_to(root)) for p in created))
+    print(f"Edit {' and '.join(p.name for p in created)} and verify with:  hee check {rec.id}")
     return 0
 
 
@@ -265,6 +312,12 @@ def _check_all(root: Path) -> int:
                 if f.name not in ALLOWED_PROBLEM_FILES:
                     raise ValueError(f"unexpected file {f.name}")
             status = f"{rec.fmt}, {rec.tag}" + (f", pre-check {rep['precheck']}" if "precheck" in rep else "")
+            if rec.fmt == "optimize":
+                status += f", target {rep['target']:g}"
+                if "baseline_ms" in rep:
+                    status += f" (baseline {rep['baseline_ms']} ms)"
+                elif "baseline_score" in rep:
+                    status += f" (baseline {rep['baseline_score']:g})"
             for closer in found:
                 info = read_closer(rec, closer)
                 status += f", {info['outcome']} by {info['solver']}"
@@ -307,7 +360,8 @@ def cmd_check(args: argparse.Namespace) -> int:
             print(f"PASS: valid {res['closes_as']} of {rec.id}.")
             return 0
         info = read_closer(rec, cand, run_lean=args.lean)
-        print(f"PASS: well-formed {info['kind']} by {info['solver']}" + (" (compiled with Lean)" if args.lean else ""))
+        extra = f" ({info['eval']['detail']})" if info.get("eval", {}).get("detail") else ""
+        print(f"PASS: well-formed {info['kind']} by {info['solver']}{extra}" + (" (compiled with Lean)" if args.lean else ""))
         return 0
     rep = validate_record(pdir)
     if args.lean and rec.has_lean:
@@ -350,8 +404,14 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(f"Prompt for {args.agent} (add --exec to launch it):\n  {prompt}")
             return 0
         return subprocess.call(cmd, cwd=str(root))
+    if rec.opt is not None:
+        rep = validate_optimize_problem(
+            rec.dir, problem_id=rec.id, default_formalizer=rec.proposer, runtime=rec.runtime, historical=rec.historical
+        )
+        print(json.dumps(rep, indent=2, ensure_ascii=False))
+        return 0
     if rec.py is None:
-        raise SystemExit(f"hee: the Python baseline solver only runs on Python problems ({rec.id} is {rec.fmt}).")
+        raise SystemExit(f"hee: the Python baseline solver only runs on Python or optimize problems ({rec.id} is {rec.fmt}).")
     print(f"Running the baseline solver on {rec.id} ({args.steps} steps, seed {args.seed})...")
     hit = search_solution(rec.py, steps=args.steps, seed=args.seed)
     if hit is None:
@@ -373,8 +433,10 @@ def cmd_export(args: argparse.Namespace) -> int:
 
 
 def _answer_from_file(path: Path, outcome: str) -> Dict[str, Any]:
-    """Turn `proof.lean` / `disproof.lean` / a JSON answer, closing file or bare object into an answer row."""
+    """Turn `proof.lean` / `disproof.lean` / `solution.py` / a JSON answer into an answer row."""
     text = path.read_text(encoding="utf-8")
+    if path.suffix == ".py":
+        return {"code": text}
     if path.suffix == ".lean":
         if not outcome:
             outcome = {"proof": "proved", "disproof": "disproved"}.get(path.stem, "")
@@ -384,7 +446,7 @@ def _answer_from_file(path: Path, outcome: str) -> Dict[str, Any]:
     data = json.loads(text)
     if not isinstance(data, dict):
         raise SystemExit(f"hee: {path} must hold a JSON object.")
-    if any(k in data for k in ("lean", "solution", "counterexample", "witness")):
+    if any(k in data for k in ("lean", "code", "solution_py", "solution", "counterexample", "witness")):
         return data
     return {"solution": data}
 
@@ -559,16 +621,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--as-of")
     p.set_defaults(func=cmd_scores)
 
-    p = sub.add_parser("new", help="Scaffold problems/<name>/ (draft, Lean, or Python)")
+    p = sub.add_parser("new", help="Scaffold problems/<name>/ (draft, Lean, Python, or optimize)")
     p.add_argument("problem_id", metavar="name", help="Folder name after the problem, e.g. collatz-conjecture")
-    p.add_argument("-f", "--format", choices=["lean", "python", "draft"], default=None)
+    p.add_argument("-f", "--format", choices=["lean", "python", "optimize", "draft"], default=None)
     p.add_argument("-d", "--domain", choices=sorted(DOMAINS), help="Python domain (programs, geometry, graphs, ...)")
     p.add_argument("-p", "--proposer", required=True, help="Your GitHub handle, e.g. @octocat")
     p.set_defaults(func=cmd_new)
 
-    p = sub.add_parser("formalize", help="Add problem.lean or problem.py to an existing draft")
+    p = sub.add_parser("formalize", help="Add problem.lean, problem.py, or task.py + baseline.py to an existing draft")
     p.add_argument("problem_id", metavar="name", help="Draft name, e.g. collatz-conjecture")
-    p.add_argument("-f", "--format", choices=["lean", "python"], default=None)
+    p.add_argument("-f", "--format", choices=["lean", "python", "optimize"], default=None)
     p.add_argument("-d", "--domain", choices=sorted(DOMAINS))
     p.add_argument("-p", "--formalizer", required=True, help="Your GitHub handle, e.g. @octocat")
     p.set_defaults(func=cmd_formalize)

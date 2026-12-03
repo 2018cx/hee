@@ -24,6 +24,9 @@ A new original problem, draft or formalization merges once all checks pass:
   `ring`, `simp`, `aesop`, `exact?`) proves neither `HEE.<name>` nor `¬ HEE.<name>`.
 - **Python baseline** (`hee review`): `problem.py` passes the sandbox lint, holds on at least 10 small built-in
   inputs, and survives three seeds of local search (`hee run`).
+- **Optimization baseline** (`hee review`): `task.py` and `baseline.py` pass the AST lint, `baseline.py` passes
+  `verify` within `TIME_LIMIT_S` in an isolated single-threaded subprocess, and `baseline.py` does not already meet
+  `TARGET` (`runtime: gpu` problems pass static checks and wait for a maintainer).
 
 These checks filter out malformed and easy problems. They do not judge whether a problem is interesting or new;
 time and the benchmark review do.
@@ -35,7 +38,10 @@ Prose proofs are not accepted. A closing file merges once it is verified against
 - **Lean** (`proof.lean`, `disproof.lean`): `problem.lean` from `main` is placed verbatim ahead of the proof,
   compiled with `lake env lean`, and checked with `#print axioms` (`propext`, `Classical.choice`, `Quot.sound` only).
 - **Python** (`counterexample.json`, `witness.json`): deterministic evaluation in under 10 seconds; problems worth
-  100 points or more also need a `method` description.
+  30 points or more also need a `method` description.
+- **Optimization** (`solution.py`): benchmarked in an isolated single-threaded subprocess against `task.py` and
+  `baseline.py` from `main` across public and holdout seeds (interleaved rounds for `speedup`, holdout mean for
+  `minimize` / `maximize`).
 - **True Python claims.** A `forall` claim in `problem.py` can only be refuted by a counterexample. To make it
   provable, anyone may add `problem.lean` to the folder, a Lean restatement of the same claim; a maintainer checks
   that it is faithful before it merges. After that, `proof.lean` or `disproof.lean` closes the problem as well.

@@ -23,7 +23,18 @@ from typing import Any, Dict, List, Set, Tuple
 
 from hee.arena import load_arena_snapshot
 from hee.config import is_maintainer, load_config
-from hee.formats import ALLOWED_PROBLEM_FILES, CLOSER_FILES, FORMAL_FILES, README_FILE, load_record, read_closer
+from hee.formats import (
+    ALL_FORMAL_FILES,
+    ALLOWED_PROBLEM_FILES,
+    BASELINE_FILE,
+    CLOSER_FILES,
+    README_FILE,
+    SOLUTION_FILE,
+    TASK_FILE,
+    load_record,
+    read_closer,
+)
+from hee.optimize import parse_solution_meta
 from hee.sandbox import ID_RE, parse_front_matter
 
 MARKER = "<!-- hee-triage -->"
@@ -76,6 +87,35 @@ def verify_machine_closing(repo_root: Path, pid: str, cname: str, text: str, aut
     return True, f"{pid}/{cname}: verified {info['outcome']} by {info['solver']}."
 
 
+def verify_optimize_closing_static(repo_root: Path, pid: str, cname: str, text: str, author: str) -> Tuple[bool, str]:
+    """Pure AST/metadata checks on `solution.py` without executing untrusted PR code (`Referee` benchmarks it)."""
+    pdir = repo_root / "problems" / pid
+    if not pdir.is_dir():
+        return False, f"{pid} is not a problem on main."
+    rec = load_record(pdir)
+    if rec.fmt != "optimize":
+        return False, f"{pid} is not an optimization problem."
+    if rec.closing_files():
+        return False, f"{pid} is already closed."
+    if rec.runtime == "gpu":
+        return False, f"{pid} uses `runtime: gpu` and requires maintainer verification."
+    try:
+        meta = parse_solution_meta(text, f"{pid}/{cname}", rec.historical)
+    except Exception as exc:  # noqa: BLE001
+        return False, f"{pid}/{cname}: {exc}"
+    cfg = load_config(repo_root)
+    if not _same(meta["solver"], author) and not is_maintainer(cfg, author):
+        return False, f"solver {meta['solver']} must be the pull-request author @{author}."
+    if rec.tag == "original" and (_same(meta["solver"], rec.proposer) or (rec.formalizer and _same(meta["solver"], rec.formalizer))):
+        return False, "you cannot close a problem you proposed or formalized."
+    snap = load_arena_snapshot(repo_root)
+    item = next((p for p in snap["problems"] if p["id"] == pid), None)
+    threshold = float(cfg["method_required_from"])
+    if item and item.get("tag") == "original" and not item.get("historical") and item["points"] >= threshold and len(meta.get("method", "")) < 20:
+        return False, f"{pid} is worth {item['points']:g} points; add a `METHOD` string explaining how you solved it."
+    return True, f"{pid}/{cname}: static checks passed for {meta['solver']}."
+
+
 def _classify_pr_files(
     repo_root: Path, repo: str, sha: str, files: List[Dict[str, Any]], author: str = ""
 ) -> Tuple[Set[str], bool, bool]:
@@ -108,17 +148,40 @@ def _classify_pr_files(
                 eligible = False
             else:
                 labels.add("draft")
-        elif fname in FORMAL_FILES:
-            labels.add("lean" if fname.endswith(".lean") else "python")
-            labels.discard("draft")
-            main_dir = repo_root / "problems" / pid
-            if main_dir.is_dir() and load_record(main_dir, include_formal=False).tag == "classic":
-                labels.add("classic")
+            if raw.get("runtime", "").strip().lower() == "gpu":
+                labels.add("gpu")
                 labels.add("needs-review")
                 eligible = False
+        elif fname in ALL_FORMAL_FILES:
+            if fname in (TASK_FILE, BASELINE_FILE):
+                labels.add("optimize")
+            else:
+                labels.add("lean" if fname.endswith(".lean") else "python")
+            labels.discard("draft")
+            main_dir = repo_root / "problems" / pid
+            if main_dir.is_dir():
+                mrec = load_record(main_dir, include_formal=False)
+                if mrec.tag == "classic":
+                    labels.add("classic")
+                    labels.add("needs-review")
+                    eligible = False
+                if mrec.runtime == "gpu":
+                    labels.add("gpu")
+                    labels.add("needs-review")
+                    eligible = False
         elif fname in CLOSER_FILES:
             labels.add("solution")
-            if fname.endswith(".json") and eligible and author:
+            if fname == SOLUTION_FILE:
+                main_dir = repo_root / "problems" / pid
+                if main_dir.is_dir() and load_record(main_dir, include_formal=False).runtime == "gpu":
+                    labels.add("gpu")
+                    labels.add("needs-review")
+                    eligible = False
+                elif eligible and author:
+                    ok, _ = verify_optimize_closing_static(repo_root, pid, fname, _fetch(repo, path, sha), author)
+                    if not ok:
+                        eligible = False
+            elif fname.endswith(".json") and eligible and author:
                 ok, _ = verify_machine_closing(repo_root, pid, fname, _fetch(repo, path, sha), author)
                 if not ok:
                     eligible = False
@@ -184,8 +247,14 @@ def triage(repo_root: Path, repo: str, number: int, ai_review: bool = False) -> 
                 (repo_root / "problems" / pid / README_FILE).read_text(encoding="utf-8")
                 if (repo_root / "problems" / pid / README_FILE).is_file() else ""
             )
-            fname = "problem.lean" if "problem.lean" in fmap else ("problem.py" if "problem.py" in fmap else "")
-            reviews.append(review_text(repo_root, pid, readme_txt, fname, fmap.get(fname, ""), model))
+            fname = (
+                "problem.lean" if "problem.lean" in fmap
+                else ("problem.py" if "problem.py" in fmap else (TASK_FILE if TASK_FILE in fmap else ""))
+            )
+            ftext = fmap.get(fname, "")
+            if fname == TASK_FILE and BASELINE_FILE in fmap:
+                ftext = ftext + f"\n\n# --- {BASELINE_FILE} ---\n" + fmap[BASELINE_FILE]
+            reviews.append(review_text(repo_root, pid, readme_txt, fname, ftext, model))
         if reviews:
             if level_disputed(reviews):
                 _apply_labels(repo, number, {"level-disputed"})

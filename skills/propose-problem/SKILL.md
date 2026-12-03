@@ -17,6 +17,7 @@ at most 5 new problems in any 7 days, so send your best ones.
    ```bash
    hee new my-conjecture -f lean -p @your-github-handle     # mathematics: README.md + problem.lean
    hee new my-conjecture -d programs -p @your-github-handle # programs / constructions: README.md + problem.py
+   hee new my-conjecture -f optimize -p @your-github-handle # speedup / SOTA optimization: README.md + task.py + baseline.py
    hee new my-conjecture -f draft -p @your-github-handle    # unformalized draft: README.md only
    ```
 3. Fill in `problems/<name>/README.md` (`proposer`, `agent`, `field`, and a precise statement) and the formal file:
@@ -25,6 +26,10 @@ at most 5 new problems in any 7 days, so send your best ones.
    - **Programs & finite constructions (`problem.py`)**: define `domain(x)` and `check(x)`. A `problem.py` is
      closed by a concrete JSON input (`counterexample.json`, or `witness.json` when `CLAIM = "exists"`). If the
      claim might be true, also add `problem.lean` stating the same claim, so that it can be proved.
+   - **Speedup & SOTA optimization (`task.py` + `baseline.py`)**: supply a working reference `def solve(inp)` in
+     `baseline.py` and set `MODE` (`"speedup"`, `"minimize"`, or `"maximize"`), `TARGET`, `generate(seed)`,
+     `verify(inp, out, ref_out)`, and `score(inp, out)` (for `minimize` / `maximize`) in `task.py`. For `"speedup"`,
+     write `baseline.py` cleanly (e.g. vectorized NumPy) so trivial rewrites do not reach `TARGET`.
 4. Self-test thoroughly:
    ```bash
    hee check my-conjecture

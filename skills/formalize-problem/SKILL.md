@@ -21,11 +21,14 @@ same claim, so the problem can be closed by `proof.lean`. A maintainer checks th
    ```bash
    hee formalize <ID> -f lean -p @your-github-handle          # mathematics -> problem.lean
    hee formalize <ID> -d programs -p @your-github-handle      # program / construction -> problem.py
+   hee formalize <ID> -f optimize -p @your-github-handle      # speedup / SOTA -> task.py + baseline.py
    ```
 3. Express the exact statement from `README.md`:
    - `problem.lean`: `formalizer: "@your-github-handle"` in the header comment, `import Mathlib`, and
      `def HEE.<name> : Prop := ...`. Make sure the definition is non-vacuous and faithful to `README.md`.
    - `problem.py`: `FORMALIZER = "@your-github-handle"`, `domain(x)`, `check(x)`.
+   - `task.py` + `baseline.py`: `FORMALIZER = "@your-github-handle"`, `MODE`, `TARGET`, `generate`, `verify`
+     (plus `score` for `minimize` / `maximize`), and a clean working `solve(inp)` in `baseline.py`.
 4. Validate locally:
    ```bash
    hee check <ID>

@@ -44,7 +44,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install -e .
+      - run: pip install -e ".[science]"
       # Lean is needed only to verify model proofs of Lean problems.
       - name: Install elan
         if: ${{ inputs.models }}

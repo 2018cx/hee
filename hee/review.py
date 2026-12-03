@@ -28,10 +28,14 @@ from hee import lean
 from hee.arena import load_arena_snapshot, recent_proposals
 from hee.config import is_maintainer, load_config
 from hee.formats import (
+    ALL_FORMAL_FILES,
     ALLOWED_PROBLEM_FILES,
+    BASELINE_FILE,
     CLOSER_FILES,
     FORMAL_FILES,
     README_FILE,
+    SOLUTION_FILE,
+    TASK_FILE,
     fingerprint_record,
     load_record,
     problem_dirs,
@@ -40,7 +44,7 @@ from hee.formats import (
 )
 from hee.sandbox import ID_RE, search_solution
 
-NOUN = {"proved": "proof", "disproved": "disproof"}
+NOUN = {"proved": "proof", "disproved": "disproof", "solved": "solution"}
 BASELINE_SEEDS = (7, 11, 23)
 PROTECTED = ("maintainers/", "challenges/", "hee.json")
 BOTS = {"github-actions[bot]", "hee-challenger"}
@@ -103,7 +107,8 @@ def review_pull_request(
                 continue
             errors.append(
                 f"{path}: unexpected path. Use `problems/<name>/{README_FILE}`, `problem.lean`, `problem.py`, "
-                "or one closing file (`proof.lean`, `disproof.lean`, `counterexample.json`, `witness.json`)."
+                "`task.py` + `baseline.py`, or one closing file (`proof.lean`, `disproof.lean`, "
+                "`counterexample.json`, `witness.json`, `solution.py`)."
             )
             continue
         pid, fname = parts[1], parts[2]
@@ -146,7 +151,7 @@ def review_pull_request(
         try:
             if not prior:
                 _review_new_folder(pdir, pid, added_set, records, snap, author, privileged, cfg, baseline_steps, run_lean, notes, needs)
-            elif not (prior & set(FORMAL_FILES)) and added_set <= set(FORMAL_FILES):
+            elif not (prior & set(ALL_FORMAL_FILES)) and added_set <= set(ALL_FORMAL_FILES):
                 _review_formalization(pdir, pid, added_set, records, snap, author, privileged, cfg, baseline_steps, run_lean, notes, needs)
             elif "problem.py" in prior and "problem.lean" not in prior and added_set == {"problem.lean"} \
                     and not (prior & set(CLOSER_FILES)):
@@ -239,6 +244,14 @@ def _review_new_folder(pdir, pid, added_set, records, snap, author, privileged, 
     elif rec.fmt == "lean":
         needs.add("lean")
         notes.append(f"problems/{pid}: Lean problem passes lint; auto-admitted once Lean CI & tactic baseline pass.")
+    elif rec.fmt == "optimize":
+        if rec.runtime == "gpu":
+            needs.add("review")
+            notes.append(f"problems/{pid}: GPU optimization problem ({rep['mode']}, target {rep['target']:g}) passes static checks; needs a maintainer/GPU check.")
+        else:
+            needs.add("auto")
+            binfo = f"{rep['baseline_ms']} ms" if "baseline_ms" in rep else f"baseline {rep.get('baseline_score', '')}"
+            notes.append(f"problems/{pid}: optimization problem ({rep['mode']}, target {rep['target']:g}, {binfo}) verified.")
     elif rec.fmt == "python":
         needs.add("lean" if rec.has_lean else "auto")
         notes.append(f"problems/{pid}: Python problem ({rep['domain']}, pre-check {rep['precheck']}) survived baseline x{len(BASELINE_SEEDS)}"
@@ -251,12 +264,20 @@ def _review_new_folder(pdir, pid, added_set, records, snap, author, privileged, 
 def _review_formalization(pdir, pid, added_set, records, snap, author, privileged, cfg, steps, run_lean, notes, needs) -> None:
     rep = validate_record(pdir)
     rec = load_record(pdir)
-    fname = "problem.py" if "problem.py" in added_set else "problem.lean"
-    raw_text = (pdir / fname).read_text(encoding="utf-8")
-    if fname == "problem.lean":
-        explicit = lean.parse_header(raw_text).get("formalizer", "")
+    if TASK_FILE in added_set or BASELINE_FILE in added_set:
+        if added_set != {TASK_FILE, BASELINE_FILE}:
+            raise ValueError(f"optimization formalizations must add `{TASK_FILE}` and `{BASELINE_FILE}` together.")
+        fname = TASK_FILE
+        raw_task = (pdir / TASK_FILE).read_text(encoding="utf-8")
+        raw_base = (pdir / BASELINE_FILE).read_text(encoding="utf-8")
+        explicit = rec.formalizer if ("FORMALIZER" in raw_task or "FORMALIZER" in raw_base) else ""
     else:
-        explicit = rec.formalizer if "FORMALIZER" in raw_text else ""
+        fname = "problem.py" if "problem.py" in added_set else "problem.lean"
+        raw_text = (pdir / fname).read_text(encoding="utf-8")
+        if fname == "problem.lean":
+            explicit = lean.parse_header(raw_text).get("formalizer", "")
+        else:
+            explicit = rec.formalizer if "FORMALIZER" in raw_text else ""
     if not explicit and not _same(rec.proposer, author or rec.proposer):
         raise ValueError(f"set `formalizer` in {fname} to your GitHub handle.")
     if author and not privileged and not _same(rec.formalizer, author):
@@ -267,6 +288,13 @@ def _review_formalization(pdir, pid, added_set, records, snap, author, privilege
     if rec.tag == "classic" or rec.historical:
         needs.add("review")
         notes.append(f"problems/{pid}/{fname}: formalizes classic draft {pid}; needs a maintainer to check fidelity.")
+    elif rec.fmt == "optimize":
+        if rec.runtime == "gpu":
+            needs.add("review")
+            notes.append(f"problems/{pid}/{fname}: GPU optimization formalization of {pid}; needs a maintainer/GPU check.")
+        else:
+            needs.add("auto")
+            notes.append(f"problems/{pid}/{fname}: optimization formalization ({rep['mode']}, target {rep['target']:g}) of {pid} verified.")
     elif rec.fmt == "lean":
         needs.add("lean")
         notes.append(f"problems/{pid}/{fname}: Lean formalization of {pid}; auto-admitted once Lean CI & tactic baseline pass.")
@@ -299,17 +327,24 @@ def _review_closer(repo_root, pdir, pid, prior, added_set, snap, author, privile
         raise ValueError(f"solver {info['solver']} does not match the pull-request author @{author.lstrip('@')}.")
     if rec.tag == "original" and (_same(info["solver"], rec.proposer) or (rec.formalizer and _same(info["solver"], rec.formalizer))):
         raise ValueError("you cannot close a problem you proposed or formalized.")
-    if cname.endswith(".json") and snap is not None:
+    if (cname.endswith(".json") or cname == SOLUTION_FILE) and snap is not None:
         item = next((p for p in snap["problems"] if p["id"] == pid), None)
         threshold = float(cfg["method_required_from"])
         if item and item.get("tag") == "original" and not item.get("historical") and item["points"] >= threshold and len(info.get("method", "")) < 20:
             raise ValueError(
                 f"{pid} is worth {item['points']:g} points: explain how you found the solution in a "
-                "'method' field (at least a sentence; link code if you can)."
+                "'method' / `METHOD` field (at least a sentence; link code if you can)."
             )
     if cname.endswith(".lean"):
         needs.add("lean")
         notes.append(f"problems/{pid}/{cname}: Lean {NOUN[info['outcome']]} passes lint; Lean CI compiles it against Mathlib.")
+    elif cname == SOLUTION_FILE and rec.runtime == "gpu":
+        needs.add("review")
+        notes.append(f"problems/{pid}/{cname}: GPU solution by {info['solver']} passes static checks; needs a GPU benchmark check.")
+    elif cname == SOLUTION_FILE:
+        needs.add("auto")
+        detail = info.get("eval", {}).get("detail", "verified")
+        notes.append(f"problems/{pid}/{cname}: machine-verified solution by {info['solver']} ({detail}).")
     else:
         needs.add("auto")
         notes.append(f"problems/{pid}/{cname}: machine-verified {NOUN[info['outcome']]} by {info['solver']}.")
