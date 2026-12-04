@@ -4,7 +4,7 @@ from scipy.special import logsumexp
 FORMALIZER = "@2018cx"
 AGENT = "OpenAI Dot (AI-assisted)"
 MODE = "speedup"
-TARGET = 3.0
+TARGET = 10.0
 CASES = 5
 ROUNDS = 7
 TIME_LIMIT_S = 20.0
