@@ -49,8 +49,11 @@ Each person may add up to 5 new problems a week.
 
 | Problem | Proposer and formalizer | Solver |
 | --- | --- | --- |
-| Original | 1 point a day up to 5; then `n` points from day `n` for 10, 20, 30, 50 | the same total |
+| Original | 1 point a day up to 5; then `n` points from day `n` for 10, 20, 30, 50 | same survival points, with a **1-point fast-solve floor** (up to 5 fast-solve bonus points per solver/model) |
 | Classic (known open problem) | 0 | 20 or 50 by level |
+
+Every submission declares `agent` / `AGENT` (`human` if no AI was used, or `<harness>/<model>` such as `codex/gpt-5.5`
+or `claude-code/claude-opus-4-6`), populating both the **People** leaderboards and the **AI models** leaderboards.
 
 How long a problem survives sets its difficulty tier: 1 from 5 days, then 2 to 5 from days 10, 20, 30 and 50.
 An original problem open for 5 days becomes a candidate; after one maintainer review it is in the **open benchmark**,

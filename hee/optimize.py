@@ -33,7 +33,7 @@ import tempfile
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from hee.sandbox import check_handle
+from hee.sandbox import check_agent, check_handle
 
 TASK_FILE = "task.py"
 BASELINE_FILE = "baseline.py"
@@ -298,7 +298,7 @@ def parse_solution_meta(source: str, label: str, historical: bool = False) -> Di
     consts = _const_map(tree)
     solver = str(consts.get("SOLVER", "")).strip()
     check_handle(solver, "SOLVER", label, historical)
-    agent = str(consts.get("AGENT", "")).strip()
+    agent = check_agent(consts.get("AGENT", ""), "AGENT", label, historical)
     method = str(consts.get("METHOD", "")).strip()
     return {"solver": solver, "agent": agent, "method": method}
 
@@ -601,6 +601,7 @@ def validate_optimize_problem(
     runtime: str = "cpu",
     historical: bool = False,
     allow_fast_baseline: bool = False,
+    allow_missing_science: bool = False,
 ) -> Dict[str, Any]:
     spec = load_optimize_spec(pdir, problem_id, default_formalizer, runtime, historical)
     task_src = spec.task_path.read_text(encoding="utf-8")
@@ -621,21 +622,40 @@ def validate_optimize_problem(
         }
 
     timeout_s = max(25.0, spec.time_limit_s * 3.0 + 10.0)
-    res = _run_isolated(
-        {
-            "action": "validate",
-            "problem_id": problem_id,
-            "mode": spec.mode,
-            "target": spec.target,
-            "cases": spec.cases,
-            "rounds": spec.rounds,
-            "time_limit_s": spec.time_limit_s,
-            "task_src": task_src,
-            "base_src": base_src,
-            "allow_fast_baseline": allow_fast_baseline,
-        },
-        timeout_s=timeout_s,
-    )
+    try:
+        res = _run_isolated(
+            {
+                "action": "validate",
+                "problem_id": problem_id,
+                "mode": spec.mode,
+                "target": spec.target,
+                "cases": spec.cases,
+                "rounds": spec.rounds,
+                "time_limit_s": spec.time_limit_s,
+                "task_src": task_src,
+                "base_src": base_src,
+                "allow_fast_baseline": allow_fast_baseline,
+            },
+            timeout_s=timeout_s,
+        )
+    except Exception as exc:
+        if allow_missing_science:
+            import importlib.util
+
+            msg = str(exc)
+            for mod in ("numpy", "scipy", "torch"):
+                if f"No module named '{mod}'" in msg and importlib.util.find_spec(mod) is None:
+                    return {
+                        "problem_id": problem_id,
+                        "format": "optimize",
+                        "domain": f"optimize:{spec.mode}",
+                        "mode": spec.mode,
+                        "target": spec.target,
+                        "runtime": spec.runtime,
+                        "formalizer": spec.formalizer,
+                        "skipped_missing": mod,
+                    }
+        raise
     return {
         "problem_id": problem_id,
         "format": "optimize",

@@ -304,6 +304,30 @@ def check_handle(value: str, field_name: str, where: str, historical: bool = Fal
     return value
 
 
+_BAD_AGENT_VALUES = {"", "?", "tbd", "n/a", "none", "null", "unknown", "model or human"}
+
+
+def check_agent(value: Any, field_name: str, where: str, historical: bool = False) -> str:
+    """Validate mandatory AI/human attribution (`'human'` or `'<harness>/<model>'`, e.g. `'codex/gpt-5.5'`)."""
+    if historical:
+        return str(value or "").strip()
+    if not isinstance(value, str):
+        raise ValueError(f"{where}: '{field_name}' must be a string ('human' or '<harness>/<model>').")
+    clean = value.strip()
+    low = clean.lower()
+    if low in _BAD_AGENT_VALUES or "todo" in low:
+        raise ValueError(
+            f"{where}: set '{field_name}' to 'human' (if no AI was used) or '<harness>/<model>' "
+            f"(e.g. 'codex/gpt-5.5', 'claude-code/claude-opus-4-6'), got {value!r}."
+        )
+    if "\n" in clean or "\r" in clean or len(clean) > 120:
+        raise ValueError(f"{where}: '{field_name}' must be a single line of at most 120 characters.")
+    parts = [p.strip() for p in clean.split("+") if p.strip()]
+    if not parts or len(parts) > 3:
+        raise ValueError(f"{where}: '{field_name}' may list at most 3 models separated by '+'.")
+    return clean
+
+
 def validate_meta(meta: Dict[str, Any], where: str) -> Dict[str, Any]:
     """Shared checks for problem metadata in `README.md`."""
     tag = meta.get("tag", "original")
@@ -700,9 +724,10 @@ def read_solution(problem: Problem, solution_path: Path, run_eval: bool = True) 
         if not result["is_valid_solution"]:
             what = "a witness for" if problem.claim == "exists" else "a counterexample to"
             raise ValueError(f"{name} is NOT {what} {problem.problem_id}.")
+    agent = check_agent(data.get("agent", ""), "agent", solution_path.name, problem.historical)
     return {
         "solver": solver,
-        "agent": str(data.get("agent", "")),
+        "agent": agent,
         "method": str(data.get("method", "")),
         "solution": payload,
         "eval": result,

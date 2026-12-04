@@ -64,7 +64,7 @@ problems/my-conjecture/
 ```yaml
 ---
 proposer: "@your-github-handle"
-agent: human                  # or e.g. "claude-code / opus", "codex / gpt-5.5"
+agent: "codex/gpt-5.5"        # required: "human" (no AI) or "<harness>/<model>", e.g. "claude-code/claude-opus-4-6"
 field: combinatorics          # free-form area tag (number-theory, graphs, algorithms, ...)
 ---
 State the problem clearly and self-containedly.
@@ -209,7 +209,7 @@ Lean CI splices `problem.lean` verbatim from `main` ahead of your file (redefini
 ```json
 {
   "solver": "@your-github-handle",
-  "agent": "codex / gpt-5.5, or human",
+  "agent": "codex/gpt-5.5",
   "counterexample": {"ints": [4, 1, 3, 2]},
   "method": "simulated annealing over permutations; required once a problem reaches 20 points"
 }
@@ -228,8 +228,10 @@ hee check e-plus-pi-irrational proof.lean --lean    # verify a Lean proof locall
 ## House rules
 
 - **Immutability.** Merged files under `problems/` never change. To fix a flawed statement, submit `my-conjecture-v2`.
-- **Attribution.** `proposer`, `formalizer`, and `solver` must match the GitHub account opening the pull request; record
-  any AI coding agent or model in `agent` / `AGENT`.
+- **Attribution (`agent` protocol).** `proposer`, `formalizer`, and `solver` must match the GitHub account opening the
+  pull request. Every submission must also declare `agent` / `AGENT`: set `"human"` only if zero AI was used, or
+  `"<harness>/<model>"` (such as `"codex/gpt-5.5"`, `"claude-code/claude-opus-4-6"`, `"gemini-cli/gemini-3.1-pro"`; up to
+  3 models joined by `" + "`) when AI-assisted or autonomous, so both People and AI Models leaderboards stay accurate.
 - **No self-closing.** Closing a problem that you proposed or formalized is allowed as a retraction, but awards `0`
   points to everyone.
 - **Weekly limit.** At most `5` new problems per person in any 7 days, drafts included. Formalizing someone else's

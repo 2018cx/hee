@@ -45,6 +45,7 @@ from hee.sandbox import (
     HANDLE_RE,
     ID_RE,
     Problem,
+    check_agent,
     check_handle,
     check_problem_id,
     load_problem,
@@ -206,7 +207,7 @@ def load_record(problem_dir: Path, include_formal: bool = True) -> Record:
     )
     meta["runtime"] = runtime
     proposer = check_handle(raw.get("proposer", ""), "proposer", f"{pid}/{README_FILE}", historical)
-    proposer_agent = raw.get("agent", "")
+    proposer_agent = raw.get("agent", "").strip() or ("human" if meta["tag"] == "classic" and not historical else "")
     field_name = raw.get("field", "")
 
     if include_formal:
@@ -268,11 +269,16 @@ def load_record(problem_dir: Path, include_formal: bool = True) -> Record:
     )
 
 
-def validate_record(problem_dir: Path, allow_fast_baseline: bool = False) -> Dict[str, Any]:
+def validate_record(
+    problem_dir: Path, allow_fast_baseline: bool = False, allow_missing_science: bool = False
+) -> Dict[str, Any]:
     """Static + baseline checks for one problem folder (no Lean toolchain needed)."""
     rec = load_record(problem_dir)
     if not rec.historical:
         check_problem_id(rec.id)
+        check_agent(rec.proposer_agent, "agent", f"{rec.id}/{README_FILE}", rec.historical)
+        if not rec.is_draft and rec.formal_path is not None:
+            check_agent(rec.formalizer_agent, "agent", f"{rec.id}/{rec.formal_path.name}", rec.historical)
     if len(rec.statement) < 20 or "TODO" in rec.statement or "TODO" in rec.readme_text:
         raise ValueError(f"{rec.id}: write the full problem statement in {README_FILE} (and remove TODOs).")
     if rec.fmt == "optimize":
@@ -280,6 +286,7 @@ def validate_record(problem_dir: Path, allow_fast_baseline: bool = False) -> Dic
         rep = validate_optimize_problem(
             rec.dir, problem_id=rec.id, default_formalizer=rec.proposer, runtime=rec.opt.runtime,
             historical=rec.historical, allow_fast_baseline=allow_fast_baseline,
+            allow_missing_science=allow_missing_science,
         )
         rep.update(proposer=rec.proposer, tag=rec.tag)
         return rep
@@ -332,7 +339,8 @@ def read_closer(rec: Record, path: Path, run_lean: bool = False, run_bench: bool
         info["lean"] = lean.compile_check(rec.lean_text, src, rec.id, outcome)
     solver = raw.get("solver") or raw.get("prover", "")
     check_handle(solver, "solver", f"{rec.id}/{path.name}", rec.historical)
-    info.update(solver=solver, agent=raw.get("agent", ""), method=raw.get("method", ""), body=src.strip())
+    agent = check_agent(raw.get("agent", ""), "agent", f"{rec.id}/{path.name}", rec.historical)
+    info.update(solver=solver, agent=agent, method=raw.get("method", ""), body=src.strip())
     return info
 
 

@@ -44,7 +44,7 @@ EXAMPLES = {
 
 README_TEMPLATE = """---
 proposer: "{proposer}"
-agent: human
+agent: human  # or "<harness>/<model>", e.g. "codex/gpt-5.5", "claude-code/claude-opus-4-6"
 field: {field}
 ---
 TODO: state the problem clearly in one precise sentence.
@@ -55,7 +55,7 @@ Optional definitions, context or notes.
 PY_TEMPLATE = """from hee.primitives.{domain} import {cls}
 
 FORMALIZER = "{formalizer}"
-AGENT = "human"  # or the coding agent / model that helped, e.g. "claude-code / opus"
+AGENT = "human"  # or "<harness>/<model>", e.g. "codex/gpt-5.5", "claude-code/claude-opus-4-6"
 
 
 def domain({var}: {cls}) -> bool:
@@ -70,7 +70,7 @@ def check({var}: {cls}) -> bool:
 
 LEAN_TEMPLATE = """/-
 formalizer: "{formalizer}"
-agent: human
+agent: human -- or "<harness>/<model>", e.g. "codex/gpt-5.5", "claude-code/claude-opus-4-6"
 -/
 import Mathlib
 
@@ -81,7 +81,7 @@ def HEE.{ident} : Prop :=
 TASK_TEMPLATE = """import random
 
 FORMALIZER = "{formalizer}"
-AGENT = "human"
+AGENT = "human"  # or "<harness>/<model>", e.g. "codex/gpt-5.5", "claude-code/claude-opus-4-6"
 MODE = "minimize"  # "speedup", "minimize", or "maximize"
 TARGET = 1.0       # TODO: set strict target (speedup >= 1.5, or objective threshold baseline fails)
 CASES = 6
@@ -190,7 +190,10 @@ def _board(title: str, rows: List[Dict[str, Any]], cols: List[str], top: int) ->
         print("  (no points yet)\n")
         return
     for i, r in enumerate(rows[:top] if top else rows, 1):
-        extra = "  ".join(f"{c}={r[c]}" for c in cols if r.get(c))
+        parts = [f"{c}={r[c]}" for c in cols if r.get(c)]
+        if r.get("agents"):
+            parts.append("agent=" + ",".join(r["agents"]))
+        extra = "  ".join(parts)
         print(f"  {i:>3}. {r['handle']:<28} {r['points']:>7g}   {extra}")
     print()
 
@@ -202,11 +205,13 @@ def cmd_scores(args: argparse.Namespace) -> int:
     steps = parse_steps(cfg["point_steps"])
     print(f"Points: +{cfg['points_per_period']:g} for every {cfg['period_hours']:g} hours a formalized original problem stays open")
     print(f"for the first {steps[0][0]:g} days, then " + ", ".join(f"{p:g} from day {d:g}" for d, p in steps) + " (the most),")
-    print("credited to its proposer, its formalizer and the solver who closes it;")
+    print("credited to its proposer and formalizer; solvers earn at least "
+          f"{cfg['solver_base_points']:g} pt (up to {cfg['solver_base_cap']:g} fast-solve bonus pts per solver/model);")
     print(f"solving a formalized classic problem earns the points of its level ({levels}).\n")
     _board("Proposers & formalizers", snap["proposers"], ["open", "closed", "formalized", "benchmark"], args.top)
     _board("Solvers", snap["solvers"], ["disproofs", "proofs", "solutions", "classic"], args.top)
-    _board("Models (challenger bot)", snap["models"], ["solved", "classic", "rounds", "survived"], args.top)
+    _board("AI models (proposing & formalizing)", snap["model_proposers"], ["open", "closed", "formalized", "benchmark"], args.top)
+    _board("AI models (solving & challenger)", snap["models"], ["solved", "classic", "rounds", "survived"], args.top)
     t = snap["totals"]
     print(
         f"Proposers vs solvers: {t['defense']['human'] + t['defense']['ai']:g} : {t['attack']['human'] + t['attack']['ai']:g}"
@@ -295,7 +300,7 @@ def _check_all(root: Path, run_bench: bool = False) -> int:
     for pdir in dirs:
         rel = pdir.relative_to(root)
         try:
-            rep = validate_record(pdir)
+            rep = validate_record(pdir, allow_missing_science=(not run_bench))
             rec = load_record(pdir)
             fp = fingerprint_record(rec)
             if fp in seen_fp:
@@ -319,6 +324,8 @@ def _check_all(root: Path, run_bench: bool = False) -> int:
                     status += f" (baseline {rep['baseline_ms']} ms)"
                 elif "baseline_score" in rep:
                     status += f" (baseline {rep['baseline_score']:g})"
+                elif "skipped_missing" in rep:
+                    status += f" (static ok; install {rep['skipped_missing']} to run baseline)"
             for closer in found:
                 info = read_closer(rec, closer, run_bench=(run_bench or closer.name != SOLUTION_FILE))
                 status += f", {info['outcome']} by {info['solver']}"

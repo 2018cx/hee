@@ -13,6 +13,10 @@ DEFAULTS: Dict[str, Any] = {
     "points_per_period": 0.5,
     "period_hours": 12,
     "point_steps": [5, 10, 20, 30, 50],
+    # Fast-solve floor: solving an original problem in < 24h awards at least `solver_base_points` (1 pt), with the
+    # cumulative top-up (`max(0, solver_base_points - survival_points)`) capped at `solver_base_cap` (5 pts) per solver/model.
+    "solver_base_points": 1,
+    "solver_base_cap": 5,
     # An original problem open this many days (tier 1) becomes a benchmark candidate (one maintainer review).
     "benchmark_days": 5,
     # New problem folders a person may add in any 7-day window (drafts included).
