@@ -57,6 +57,11 @@ _PAREN_MODEL_RE = re.compile(r"^([^(]+?)\s*\(([^()]+)\)$")
 _HUMAN_TOKENS = {"human", "pure human", "hand computation", "none"}
 
 
+def _model_key(name: str) -> str:
+    """Case- and separator-insensitive key so `'OpenAI Dot'` and `'openai-dot'` merge cleanly."""
+    return re.sub(r"[\s._-]+", "", (name or "").strip().lower())
+
+
 def parse_agent_entries(agent: str) -> List[Tuple[str, str]]:
     """Parse an `agent` string into `[(harness, model), ...]` for AI entries (`[]` for pure human)."""
     raw = (agent or "").strip()
@@ -82,8 +87,8 @@ def parse_agent_entries(agent: str) -> List[Tuple[str, str]]:
         model = m or h
         if not model or model.lower() in _HUMAN_TOKENS:
             continue
-        key = model.lower()
-        if key not in seen:
+        key = _model_key(model)
+        if key and key not in seen:
             seen.add(key)
             out.append((h, model))
     return out
@@ -162,15 +167,16 @@ def _read_json(path: Path, key: str) -> List[Dict[str, Any]]:
 
 
 class _Board:
-    def __init__(self, cols: Tuple[str, ...]) -> None:
+    def __init__(self, cols: Tuple[str, ...], normalize_model: bool = False) -> None:
         self.cols = cols
+        self.normalize_model = normalize_model
         self.rows: Dict[str, Dict[str, Any]] = {}
         self.agents: Dict[str, Dict[str, str]] = {}
 
     def add(self, handle: str, points: float = 0.0, badges: Optional[List[str]] = None, **counts: int) -> None:
         if not handle:
             return
-        k = handle.lower()
+        k = _model_key(handle) if self.normalize_model else handle.lower()
         row = self.rows.setdefault(k, {"handle": handle, "points": 0.0, **{c: 0 for c in self.cols}})
         row["points"] += points
         for key, val in counts.items():
@@ -178,15 +184,20 @@ class _Board:
         if badges:
             ag = self.agents.setdefault(k, {})
             for b in badges:
-                if b:
-                    ag.setdefault(b.lower(), b)
+                if not b:
+                    continue
+                mpart = b.split("/", 1)[1] if "/" in b else b
+                bk = _model_key(mpart) or b.lower()
+                # Prefer `<harness>/<model>` over bare `<model>` when both appear for the same model.
+                if bk not in ag or ("/" in b and "/" not in ag[bk]):
+                    ag[bk] = b
 
     def ranked(self) -> List[Dict[str, Any]]:
-        rows = sorted(self.rows.items(), key=lambda kv: (-kv[1]["points"], kv[0]))
+        rows = sorted(self.rows.items(), key=lambda kv: (-kv[1]["points"], kv[1]["handle"].lower()))
         out: List[Dict[str, Any]] = []
         for k, r in rows:
             ag = self.agents.get(k, {})
-            ordered_ag = [v for ak, v in sorted(ag.items(), key=lambda kv: (kv[0] == "human", kv[0]))]
+            ordered_ag = [v for ak, v in sorted(ag.items(), key=lambda kv: (kv[0] == "human", kv[1].lower()))]
             out.append(dict(r, points=_num(r["points"]), agents=ordered_ag))
         return out
 
@@ -212,20 +223,22 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
     ph = float(cfg["period_hours"])
     steps = parse_steps(cfg["point_steps"])
     bench_hours = float(cfg["benchmark_days"]) * 24.0
-    solver_base = float(cfg.get("solver_base_points", 1.0))
-    solver_base_cap = float(cfg.get("solver_base_cap", 5.0))
+    base_pts = float(cfg.get("base_points", 1.0))
+    base_cap = float(cfg.get("base_points_cap", 5.0))
+    solver_base = float(cfg.get("solver_base_points", base_pts))
+    solver_base_cap = float(cfg.get("solver_base_cap", base_cap))
 
     def added(path: Path) -> datetime:
         return commits.get(path.relative_to(repo_root).as_posix(), (now, ""))[0]
 
     proposers = _Board(("open", "closed", "formalized", "benchmark"))
-    model_proposers = _Board(("open", "closed", "formalized", "benchmark"))
+    model_proposers = _Board(("open", "closed", "formalized", "benchmark"), normalize_model=True)
     solvers = _Board(("disproofs", "proofs", "solutions", "classic"))
     totals = {"defense": {"human": 0.0, "ai": 0.0}, "attack": {"human": 0.0, "ai": 0.0}}
     models: Dict[str, Dict[str, Any]] = {}
 
     def model_row(name: str) -> Dict[str, Any]:
-        k = name.lower()
+        k = _model_key(name) or name.lower()
         return models.setdefault(
             k,
             {
@@ -242,6 +255,7 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
         )
 
     problems: List[Dict[str, Any]] = []
+    pending_defense: List[Tuple[datetime, str, Record, Dict[str, Any], bool, str, float]] = []
     pending_closed: List[Tuple[datetime, str, Dict[str, Any], bool, float, float]] = []
 
     for pdir in problem_dirs(repo_root):
@@ -372,23 +386,22 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
         closed = item["status"] in CLOSED
 
         if rec.historical:
-            item.update(points=0, proposer_points=0, formalizer_points=0, solver_points=0)
+            item.update(points=0, survival_points=0, proposer_points=0, formalizer_points=0, solver_points=0)
             problems.append(item)
             continue
 
-        total = (level_pts if closed else 0.0) if classic else score_hours(hours, per, ph, steps)
+        surv = (level_pts if closed else 0.0) if classic else score_hours(hours, per, ph, steps)
         if void:
-            total = 0.0
+            surv = 0.0
         authors = {rec.proposer.lower(), rec.formalizer.lower()} - {""}
         if closed and item["solver"].lower() in authors:
             item["self_closed"] = True
-            total = 0.0
+            surv = 0.0
 
-        # Proposers and formalizers strictly earn survival points; solver fast-solve floor is resolved chronologically below.
-        prop_pts = 0.0 if classic else total
-        form_pts = prop_pts if shared else 0.0
+        valid_orig = not classic and not void and not item.get("self_closed")
+        prob_pts = max(base_pts, surv) if valid_orig else surv
 
-        if not classic and not void and not item.get("self_closed"):
+        if valid_orig:
             item["tier"] = difficulty_tier(hours, steps)
             if hours >= bench_hours:
                 acc = accepted.get(rec.id)
@@ -401,9 +414,10 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
                 item["candidate_at"] = format_iso(opened + timedelta(hours=bench_hours))
 
         item.update(
-            points=_num(total),
-            proposer_points=_num(prop_pts),
-            formalizer_points=_num(form_pts),
+            points=_num(prob_pts),
+            survival_points=_num(surv),
+            proposer_points=0,
+            formalizer_points=0,
             solver_points=0,
         )
         problems.append(item)
@@ -411,28 +425,61 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
             continue
 
         if not classic:
-            state_col = "open" if item["status"] == "open" else "closed"
-            in_bench = int(item["stage"] in ("benchmark", "dataset"))
-            if shared:
-                proposers.add(rec.proposer, prop_pts, badges=agent_badges(rec.proposer_agent), **{state_col: 1, "benchmark": in_bench})
-                proposers.add(rec.formalizer, form_pts, badges=agent_badges(rec.formalizer_agent), formalized=1, benchmark=in_bench)
-                totals["defense"]["ai" if is_ai(rec.proposer_agent) else "human"] += prop_pts
-                totals["defense"]["ai" if is_ai(rec.formalizer_agent) else "human"] += form_pts
-                p_mods = agent_models(rec.proposer_agent)
-                for m in p_mods:
-                    model_proposers.add(m, prop_pts / len(p_mods), **{state_col: 1, "benchmark": in_bench})
-                f_mods = agent_models(rec.formalizer_agent)
-                for m in f_mods:
-                    model_proposers.add(m, form_pts / len(f_mods), formalized=1, benchmark=in_bench)
-            else:
-                proposers.add(rec.proposer, prop_pts, badges=agent_badges(eff_prop_agent), **{state_col: 1, "benchmark": in_bench})
-                totals["defense"]["ai" if is_ai(eff_prop_agent) else "human"] += prop_pts
-                p_mods = agent_models(eff_prop_agent)
-                for m in p_mods:
-                    model_proposers.add(m, prop_pts / len(p_mods), **{state_col: 1, "benchmark": in_bench})
+            pending_defense.append((opened, rec.id, rec, item, shared, eff_prop_agent, surv))
 
         if closed:
-            pending_closed.append((end, rec.id, item, classic, level_pts, total))
+            pending_closed.append((end, rec.id, item, classic, level_pts, surv))
+
+    # Settle proposer/formalizer base floor (`base_points`, capped at `base_points_cap`) in chronological `opened_at` order.
+    prop_base_used: Dict[str, float] = {}
+    mprop_base_used: Dict[str, float] = {}
+
+    def _credit_defense_person(handle: str, surv_val: float, self_closed: bool) -> float:
+        if self_closed:
+            return 0.0
+        need = max(0.0, base_pts - surv_val)
+        hk = handle.lower()
+        rem = max(0.0, base_cap - prop_base_used.get(hk, 0.0))
+        grant = min(need, rem)
+        prop_base_used[hk] = prop_base_used.get(hk, 0.0) + grant
+        return surv_val + grant
+
+    def _credit_defense_models(mods: List[str], surv_val: float, self_closed: bool, **counts: int) -> None:
+        if not mods:
+            return
+        k = len(mods)
+        for m in mods:
+            if self_closed:
+                m_pts = 0.0
+            else:
+                m_surv = surv_val / k
+                m_need = max(0.0, base_pts / k - m_surv)
+                mk = _model_key(m) or m.lower()
+                m_rem = max(0.0, base_cap - mprop_base_used.get(mk, 0.0))
+                m_grant = min(m_need, m_rem)
+                mprop_base_used[mk] = mprop_base_used.get(mk, 0.0) + m_grant
+                m_pts = m_surv + m_grant
+            model_proposers.add(m, m_pts, **counts)
+
+    for _, _, rec, item, shared, eff_prop_agent, surv in sorted(pending_defense, key=lambda x: (x[0], x[1])):
+        sc = bool(item.get("self_closed"))
+        state_col = "open" if item["status"] == "open" else "closed"
+        in_bench = int(item["stage"] in ("benchmark", "dataset"))
+        prop_pts = _credit_defense_person(rec.proposer, surv, sc)
+        item["proposer_points"] = _num(prop_pts)
+        if shared:
+            form_pts = _credit_defense_person(rec.formalizer, surv, sc)
+            item["formalizer_points"] = _num(form_pts)
+            proposers.add(rec.proposer, prop_pts, badges=agent_badges(rec.proposer_agent), **{state_col: 1, "benchmark": in_bench})
+            proposers.add(rec.formalizer, form_pts, badges=agent_badges(rec.formalizer_agent), formalized=1, benchmark=in_bench)
+            totals["defense"]["ai" if is_ai(rec.proposer_agent) else "human"] += prop_pts
+            totals["defense"]["ai" if is_ai(rec.formalizer_agent) else "human"] += form_pts
+            _credit_defense_models(agent_models(rec.proposer_agent), surv, sc, **{state_col: 1, "benchmark": in_bench})
+            _credit_defense_models(agent_models(rec.formalizer_agent), surv, sc, formalized=1, benchmark=in_bench)
+        else:
+            proposers.add(rec.proposer, prop_pts, badges=agent_badges(eff_prop_agent), **{state_col: 1, "benchmark": in_bench})
+            totals["defense"]["ai" if is_ai(eff_prop_agent) else "human"] += prop_pts
+            _credit_defense_models(agent_models(eff_prop_agent), surv, sc, **{state_col: 1, "benchmark": in_bench})
 
     # Settle closed problems in chronological `closed_at` order so `solver_base_cap` is deterministic.
     person_base_used: Dict[str, float] = {}
@@ -476,7 +523,7 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
                 else:
                     m_surv = surv / k
                     m_need = max(0.0, solver_base / k - m_surv)
-                    mkey = m.lower()
+                    mkey = _model_key(m) or m.lower()
                     m_rem = max(0.0, solver_base_cap - model_base_used.get(mkey, 0.0))
                     m_grant = min(m_need, m_rem)
                     model_base_used[mkey] = model_base_used.get(mkey, 0.0) + m_grant

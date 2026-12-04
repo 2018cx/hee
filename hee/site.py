@@ -32,6 +32,8 @@ SCORING_KEYS = (
     "points_per_period",
     "period_hours",
     "point_steps",
+    "base_points",
+    "base_points_cap",
     "solver_base_points",
     "solver_base_cap",
     "benchmark_days",
@@ -445,7 +447,7 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
       <div>
         <div class="kicker">Leaderboard</div>
         <h2>Proposers vs. solvers</h2>
-        <div class="section-desc">A problem earns 1 point a day until it is worth 5 on day 5, then 10, 20, 30 and 50 from days 10, 20, 30 and 50, its maximum. Proposers and formalizers earn its survival points; solvers earn at least 1 point (up to 5 fast-solve bonus points per solver). Every submission declares its AI agent/model (<code>&lt;harness&gt;/&lt;model&gt;</code> or <code>human</code>), tracked on both People and AI models. Classic problems: __LEVELS__ by level.</div>
+        <div class="section-desc">A problem starts with a 1-point base floor and earns 1 point a day until it is worth 5 on day 5, then 10, 20, 30 and 50 from days 10, 20, 30 and 50 (up to 5 base-floor bonus points per person or model). Every submission declares <code>&lt;harness&gt;/&lt;model&gt;</code> (with concrete model name) or <code>human</code>. Classic problems: __LEVELS__ by level.</div>
       </div>
       <div class="tabs" id="boardtabs"></div>
     </div>
@@ -566,8 +568,10 @@ const scoreAt = (h) => {
 };
 const tierAt = (h) => STEPS.filter(([d]) => h / 24 >= d).length;
 const nextStep = (h) => STEPS.find(([d]) => h / 24 < d);
+const BASE = S.base_points ?? 1;
+const BASE_CAP = S.base_points_cap ?? 5;
 const live = (p) => !classic(p) && !p.historical && isOpen(p);
-const points = (p) => live(p) ? Math.max(p.points, scoreAt(hoursOpen(p))) : p.points;
+const points = (p) => live(p) ? Math.max(BASE, p.points, scoreAt(hoursOpen(p))) : p.points;
 const tierOf = (p) => live(p) ? Math.max(p.tier || 0, tierAt(hoursOpen(p))) : (p.tier || 0);
 const sortValue = (p) => p.historical ? -4 : p.void ? -3 : isDraft(p) ? -2 : classic(p) ? (isOpen(p) ? -1 : p.points) : points(p);
 const LEVEL_NAMES = { "1": "open question", "2": "recognized problem" };
@@ -610,9 +614,9 @@ function pointsCell(p) {
   }
   if (classic(p)) return `<span class="pts flat">${fmt(p.level_points)}</span><span class="unit">pts</span>`;
   const t = tierOf(p);
-  const fast = (!isOpen(p) && (p.solver_points || 0) > p.points) ? `<div class="sub">solver ${fmt(p.solver_points)} pt</div>` : "";
-  return `<span class="pts${isOpen(p) ? " live" : ""}">${fmt(points(p))}</span><span class="unit">pts</span>`
-    + (t ? `<div class="sub">tier ${t}</div>` : "") + fast;
+  const surv = isOpen(p) ? scoreAt(hoursOpen(p)) : (p.survival_points ?? p.points);
+  const sub = t ? `<div class="sub">tier ${t}</div>` : (surv < BASE ? `<div class="sub">base</div>` : "");
+  return `<span class="pts${isOpen(p) ? " live" : ""}">${fmt(points(p))}</span><span class="unit">pts</span>` + sub;
 }
 
 function copyBlock(text, id) {
@@ -718,14 +722,9 @@ function pointsNote(p) {
     const rest = p.lean_restatement ? " A Lean restatement lets it be proved as well as refuted." : "";
     const h = hoursOpen(p), nxt = nextStep(h);
     const grow = nxt === undefined ? " That is the most a problem can earn."
-      : h / 24 < STEPS[0][0] ? ` +${fmt(S.points_per_period)} per ${S.period_hours} h until day ${STEPS[0][0]}.`
+      : h / 24 < STEPS[0][0] ? ` +${fmt(S.points_per_period)} per ${S.period_hours} h from day 1 until day ${STEPS[0][0]}.`
       : ` It becomes worth ${nxt[1]} on day ${nxt[0]}, in ${dur(nxt[0] * 24 - h)}.`;
-    const sBase = S.solver_base_points || 1;
-    const solveNote = cur < sBase ? ` Solving now earns ${fmt(sBase)} pt (fast-solve floor, up to ${fmt(S.solver_base_cap || 5)} bonus pts per solver).` : " Credited to whoever solves it too.";
-    return `<div class="note">${fmt(cur)} survival pts so far for ${who}.${solveNote}${grow}${stageLine}${rest}</div>`;
-  }
-  if ((p.solver_points || 0) !== p.points) {
-    return `<div class="note">${fmt(p.points)} survival pts to ${who}; ${fmt(p.solver_points)} pts to ${ghLink(p.solver)} (fast-solve floor).${stageLine}</div>`;
+    return `<div class="note">${fmt(cur)} pts (${fmt(BASE)} pt base floor, up to ${fmt(BASE_CAP)} bonus pts per person/model), credited to ${who} and to whoever solves it.${grow}${stageLine}${rest}</div>`;
   }
   return `<div class="note">${fmt(p.points)} pts, credited to ${who} and to ${ghLink(p.solver)}.${stageLine}</div>`;
 }
@@ -832,35 +831,53 @@ function loadSources() {
   });
 }
 
-function liveBoards() {
-  const proposers = DATA.proposers.map((r) => Object.assign({}, r));
-  const modelProposers = (DATA.model_proposers || []).map((r) => Object.assign({}, r));
-  const defense = Object.assign({}, DATA.totals.defense);
-  const byHandle = {}; proposers.forEach((r) => (byHandle[r.handle.toLowerCase()] = r));
-  const byModel = {}; modelProposers.forEach((r) => (byModel[r.handle.toLowerCase()] = r));
-  const ensure = (h, extra) => byHandle[h.toLowerCase()] || (byHandle[h.toLowerCase()] = proposers[proposers.push(Object.assign({ handle: h, points: 0, open: 0, closed: 0, formalized: 0, benchmark: 0, agents: [] }, extra)) - 1]);
-  const ensureModel = (m, extra) => byModel[m.toLowerCase()] || (byModel[m.toLowerCase()] = modelProposers[modelProposers.push(Object.assign({ handle: m, points: 0, open: 0, closed: 0, formalized: 0, benchmark: 0 }, extra)) - 1]);
+const mKey = (s) => String(s || "").trim().toLowerCase().replace(/[\s._-]+/g, "");
 
-  DATA.problems.forEach((p) => {
-    if (classic(p) || p.historical || !isOpen(p)) return;
-    const delta = points(p) - p.points;
-    if (delta <= 0) return;
+function liveBoards() {
+  const propMap = {}, mpropMap = {}, pUsed = {}, mUsed = {};
+  const defense = { human: 0, ai: 0 };
+  const seedAgents = {};
+  DATA.proposers.forEach((r) => { seedAgents[r.handle.toLowerCase()] = r.agents || []; });
+  const ensureP = (h) => propMap[h.toLowerCase()] || (propMap[h.toLowerCase()] = { handle: h, points: 0, open: 0, closed: 0, formalized: 0, benchmark: 0, agents: seedAgents[h.toLowerCase()] || [] });
+  const ensureM = (m) => { const k = mKey(m) || m.toLowerCase(); return mpropMap[k] || (mpropMap[k] = { handle: m, points: 0, open: 0, closed: 0, formalized: 0, benchmark: 0 }); };
+  const creditP = (h, surv, sc) => {
+    if (sc) return 0;
+    const k = h.toLowerCase(), need = Math.max(0, BASE - surv), rem = Math.max(0, BASE_CAP - (pUsed[k] || 0)), g = Math.min(need, rem);
+    pUsed[k] = (pUsed[k] || 0) + g;
+    return surv + g;
+  };
+  const creditM = (mods, surv, sc, col, bench) => {
+    if (!mods || !mods.length) return;
+    const k = mods.length;
+    mods.forEach((m) => {
+      const row = ensureM(m);
+      row[col] += 1; row.benchmark += bench;
+      if (sc) return;
+      const ms = surv / k, need = Math.max(0, BASE / k - ms), mk = mKey(m) || m.toLowerCase(), rem = Math.max(0, BASE_CAP - (mUsed[mk] || 0)), g = Math.min(need, rem);
+      mUsed[mk] = (mUsed[mk] || 0) + g;
+      row.points += ms + g;
+    });
+  };
+
+  const origs = DATA.problems.filter((p) => !classic(p) && !p.historical && !p.void && p.status !== "draft")
+    .sort((a, b) => String(a.opened_at).localeCompare(String(b.opened_at)) || a.id.localeCompare(b.id));
+  origs.forEach((p) => {
+    const surv = isOpen(p) ? scoreAt(hoursOpen(p)) : (p.survival_points ?? 0);
+    const sc = Boolean(p.self_closed), col = isOpen(p) ? "open" : "closed", bench = inBench(p) ? 1 : 0;
     const pMods = p.proposer_models || [], fMods = p.formalizer_models || [];
+    const pp = creditP(p.proposer, surv, sc);
+    const prow = ensureP(p.proposer); prow[col] += 1; prow.benchmark += bench; prow.points += pp;
+    defense[pMods.length ? "ai" : "human"] += pp;
+    creditM(pMods, surv, sc, col, bench);
     if (shared(p)) {
-      ensure(p.proposer, { open: 1 }).points += delta;
-      ensure(p.formalizer, { formalized: 1 }).points += delta;
-      defense[pMods.length ? "ai" : "human"] += delta;
-      defense[fMods.length ? "ai" : "human"] += delta;
-      pMods.forEach((m) => { ensureModel(m, { open: 1 }).points += delta / pMods.length; });
-      fMods.forEach((m) => { ensureModel(m, { formalized: 1 }).points += delta / fMods.length; });
-    } else {
-      ensure(p.proposer, { open: 1 }).points += delta;
-      defense[pMods.length ? "ai" : "human"] += delta;
-      pMods.forEach((m) => { ensureModel(m, { open: 1 }).points += delta / pMods.length; });
+      const fp = creditP(p.formalizer, surv, sc);
+      const frow = ensureP(p.formalizer); frow.formalized += 1; frow.benchmark += bench; frow.points += fp;
+      defense[fMods.length ? "ai" : "human"] += fp;
+      creditM(fMods, surv, sc, "formalized", bench);
     }
   });
-  proposers.sort((a, b) => b.points - a.points || a.handle.toLowerCase().localeCompare(b.handle.toLowerCase()));
-  modelProposers.sort((a, b) => b.points - a.points || a.handle.toLowerCase().localeCompare(b.handle.toLowerCase()));
+  const proposers = Object.values(propMap).sort((a, b) => b.points - a.points || a.handle.toLowerCase().localeCompare(b.handle.toLowerCase()));
+  const modelProposers = Object.values(mpropMap).sort((a, b) => b.points - a.points || a.handle.toLowerCase().localeCompare(b.handle.toLowerCase()));
   return { proposers, modelProposers, solvers: DATA.solvers, defense, attack: DATA.totals.attack };
 }
 
@@ -897,17 +914,18 @@ function renderBoards() {
   $("boardtabs").innerHTML = BOARDS.map(([k, label]) =>
     `<button class="tab ${state.board === k ? "active" : ""}" aria-pressed="${state.board === k}" data-board="${k}">${label}</button>`).join("");
   const o = liveBoards();
-  const sFloor = fmt(S.solver_base_points || 1), sCap = fmt(S.solver_base_cap || 5);
+  const bFloor = fmt(BASE), bCap = fmt(BASE_CAP);
+  const sFloor = fmt(S.solver_base_points || BASE), sCap = fmt(S.solver_base_cap || BASE_CAP);
   let html = "";
   if (state.board === "people") {
     html = vsLine(o) + `<div class="boards">`
-      + board("Proposers & formalizers", `1 pt a day, then ${STEPS.map((s) => s[1]).join(" · ")} at days ${STEPS.map((s) => s[0]).join(", ")}`, boardTable("op", o.proposers, proposerStats, "pts", "<strong>No points yet</strong>Propose or formalize the first original problem and take the top spot."))
+      + board("Proposers & formalizers", `1 pt/day (${bFloor} pt floor, ${bCap} pt cap), then ${STEPS.map((s) => s[1]).join(" · ")}`, boardTable("op", o.proposers, proposerStats, "pts", "<strong>No points yet</strong>Propose or formalize the first original problem and take the top spot."))
       + board("Solvers", `problem points (${sFloor} pt floor, ${sCap} pt bonus cap)`, boardTable("os", o.solvers, solverStats, "pts", "<strong>No points yet</strong>Solve an open problem to get on the board."))
       + `</div>`;
   } else {
     html = vsLine(o) + `<div class="boards">`
-      + board("Model proposers & formalizers", "from declared agent / model", boardTable("mp", o.model_proposers || o.modelProposers, proposerStats, "pts", "<strong>No AI-proposed problems yet</strong>Declare <code>agent: &lt;harness&gt;/&lt;model&gt;</code> when proposing or formalizing.", modelName))
-      + board("Model solvers", `PR solutions & challenger (${sFloor} pt floor, ${sCap} pt cap)`, boardTable("md", DATA.models, modelSolverStats, "pts", "<strong>No AI solutions or challenger rounds yet</strong>Declare <code>agent: &lt;harness&gt;/&lt;model&gt;</code> when closing a problem.", modelName))
+      + board("Model proposers & formalizers", `&lt;harness&gt;/&lt;model&gt; (${bFloor} pt floor, ${bCap} pt cap)`, boardTable("mp", o.modelProposers, proposerStats, "pts", "<strong>No AI-proposed problems yet</strong>Declare <code>agent: &lt;harness&gt;/&lt;model&gt;</code> when proposing or formalizing.", modelName))
+      + board("Model solvers", `&lt;harness&gt;/&lt;model&gt; &amp; challenger (${sFloor} pt floor, ${sCap} pt cap)`, boardTable("md", DATA.models, modelSolverStats, "pts", "<strong>No AI solutions or challenger rounds yet</strong>Declare <code>agent: &lt;harness&gt;/&lt;model&gt;</code> when closing a problem.", modelName))
       + `</div>`;
   }
   $("board-view").innerHTML = html;
@@ -1051,14 +1069,12 @@ def _llms_txt(snap: Dict[str, Any], problems: List[Dict[str, Any]], scoring: Dic
         "- Verify locally: `hee check <ID>` or `hee check <ID> <closing-file>`",
         "",
         "## Points & Attribution",
-        f"- original (once formalized): +{_num(per)} per full {_num(ph)} h open for the first {_num(steps[0][0])} days, then "
-        + ", ".join(f"{_num(p)} from day {_num(d)}" for d, p in steps) + f" ({_num(steps[-1][1])} at most); time runs from the merge of the formal file to",
-        "  the merge of the closing file. Proposer and formalizer (if different) strictly earn the problem's survival points.",
-        f"- solver fast-solve floor: solving an original problem in < 24 h earns at least {_num(scoring['solver_base_points'])} pt, with the cumulative",
-        f"  fast-solve top-up capped at {_num(scoring['solver_base_cap'])} pts per solver (and per AI model).",
-        "- mandatory `agent` / `AGENT` attribution: every non-historical problem and closing file must set `agent` / `AGENT` to",
-        "  `human` (if no AI was used) or `<harness>/<model>` (e.g. `codex/gpt-5.5`, `claude-code/claude-opus-4-6`), credited on",
-        "  both the People and AI Models leaderboards.",
+        f"- original (once formalized): starts at a {_num(scoring['base_points'])}-pt base floor, grows by +{_num(per)} per full {_num(ph)} h open up to {_num(steps[0][1])} on day {_num(steps[0][0])}, then "
+        + ", ".join(f"{_num(p)} from day {_num(d)}" for d, p in steps[1:]) + f" ({_num(steps[-1][1])} at most). Proposer, formalizer (if different) and solver each earn its points,",
+        f"  with each person's and each model's cumulative base-floor bonus (`max(0, {_num(scoring['base_points'])} - survival)`) capped at {_num(scoring['base_points_cap'])} pts per role.",
+        "- mandatory `<harness>/<model>` attribution: every new pull request must set `agent` / `AGENT` to `human` (only if zero AI was used)",
+        "  or `<harness>/<model>` naming the concrete model (e.g. `codex/gpt-5.5`, `claude-code/claude-opus-4-6`, `devin/swe-2.1-max`);",
+        "  bare harness/family names without a model version (like `Gemini` or `OpenAI Codex`) are rejected by `hee review`.",
         "- difficulty tier: " + ", ".join(f"{i + 1} from day {_num(d)}" for i, (d, _) in enumerate(steps)) + " (how long it survived).",
         f"- after {_num(scoring['benchmark_days'])} days open an original problem is a benchmark candidate; one maintainer review",
         "  admits it to the benchmark (open) or the dataset (solved). Each person may add at most 5 new problems in any 7 days.",

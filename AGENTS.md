@@ -31,7 +31,8 @@ hee review --base origin/main --author <login>   # what CI runs on a pull reques
 - Files under `problems/` already on `main` are immutable. Never edit, rename or delete them (propose `<name>-v2`
   to revise a flawed problem).
 - Put the human operator's GitHub handle in `proposer` / `formalizer` / `solver` (must match the PR author) and
-  **always** declare the AI agent/model in `agent` / `AGENT` using `<harness>/<model>` (e.g. `codex/gpt-5.5`,
-  `claude-code/claude-opus-4-6`, `gemini-cli/gemini-3.1-pro`; join up to 3 models with ` + ` if multiple collaborated;
-  use `human` only when zero AI was used). Omitting `agent` / `AGENT` fails `hee check`.
+  **always** declare the concrete AI harness and model in `agent` / `AGENT` using `<harness>/<model>` (e.g.
+  `codex/gpt-5.5`, `claude-code/claude-opus-4-6`, `gemini-cli/gemini-3.1-pro`, `devin/swe-2.1-max`; join up to 3 models
+  with ` + ` if multiple collaborated; use `human` only when zero AI was used). Bare harness/family names without a
+  concrete model (such as `Gemini` or `OpenAI Codex`) or missing `agent` / `AGENT` fail `hee review`.
 - Never modify `maintainers/`, `challenges/` or `hee.json`.

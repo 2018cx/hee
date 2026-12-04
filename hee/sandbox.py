@@ -305,9 +305,17 @@ def check_handle(value: str, field_name: str, where: str, historical: bool = Fal
 
 
 _BAD_AGENT_VALUES = {"", "?", "tbd", "n/a", "none", "null", "unknown", "model or human"}
+_VAGUE_MODEL_KEYS = {
+    "ai", "llm", "model", "agent", "bot", "assistant", "chat", "test",
+    "gpt", "chatgpt", "openai", "codex", "openaicodex",
+    "claude", "claudecode", "anthropic",
+    "gemini", "geminicli", "google", "antigravity",
+    "cursor", "windsurf", "copilot", "githubcopilot", "devin", "aider", "cline", "roo",
+    "qwen", "deepseek", "llama", "mistral", "grok",
+}
 
 
-def check_agent(value: Any, field_name: str, where: str, historical: bool = False) -> str:
+def check_agent(value: Any, field_name: str, where: str, historical: bool = False, strict: bool = False) -> str:
     """Validate mandatory AI/human attribution (`'human'` or `'<harness>/<model>'`, e.g. `'codex/gpt-5.5'`)."""
     if historical:
         return str(value or "").strip()
@@ -325,6 +333,20 @@ def check_agent(value: Any, field_name: str, where: str, historical: bool = Fals
     parts = [p.strip() for p in clean.split("+") if p.strip()]
     if not parts or len(parts) > 3:
         raise ValueError(f"{where}: '{field_name}' may list at most 3 models separated by '+'.")
+    if strict and low != "human" and "(hee challenger" not in low:
+        for part in parts:
+            if "/" not in part:
+                raise ValueError(
+                    f"{where}: '{field_name}' must be 'human' or '<harness>/<model>' with the concrete model name "
+                    f"(e.g. 'codex/gpt-5.5', 'claude-code/claude-opus-4-6', 'devin/swe-2.1-max'), got {value!r}."
+                )
+            harness, model = [s.strip() for s in part.split("/", 1)]
+            mkey = re.sub(r"[\s._-]+", "", model.lower())
+            if not harness or not model or len(mkey) < 2 or mkey in _VAGUE_MODEL_KEYS:
+                raise ValueError(
+                    f"{where}: '{field_name}' must name the concrete model after '/' "
+                    f"(e.g. 'codex/gpt-5.5', 'claude-code/claude-opus-4-6', 'gemini-cli/gemini-3.1-pro'), got {value!r}."
+                )
     return clean
 
 

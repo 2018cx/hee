@@ -145,6 +145,8 @@ def _pts(item: Dict[str, Any]) -> str:
         return "-"
     if item["tag"] == "classic":
         return f"L{item['level']} {item['level_points']:g} pts"
+    if float(item.get("survival_points", item["points"])) < float(item["points"]):
+        return f"base {item['points']:g} pts"
     tier = f"T{item['tier']} " if item.get("tier") else ""
     return f"{tier}{item['points']:g} pts"
 
@@ -203,10 +205,9 @@ def cmd_scores(args: argparse.Namespace) -> int:
     cfg = load_config(_find_repo_root())
     levels = " / ".join(f"{v:g}" for v in cfg["classic_points"].values())
     steps = parse_steps(cfg["point_steps"])
-    print(f"Points: +{cfg['points_per_period']:g} for every {cfg['period_hours']:g} hours a formalized original problem stays open")
-    print(f"for the first {steps[0][0]:g} days, then " + ", ".join(f"{p:g} from day {d:g}" for d, p in steps) + " (the most),")
-    print("credited to its proposer and formalizer; solvers earn at least "
-          f"{cfg['solver_base_points']:g} pt (up to {cfg['solver_base_cap']:g} fast-solve bonus pts per solver/model);")
+    print(f"Points: {cfg['base_points']:g}-pt base floor, +{cfg['points_per_period']:g} per {cfg['period_hours']:g} h open")
+    print(f"up to {steps[0][1]:g} on day {steps[0][0]:g}, then " + ", ".join(f"{p:g} from day {d:g}" for d, p in steps[1:]) + " (the most),")
+    print(f"credited to proposer, formalizer and solver (up to {cfg['base_points_cap']:g} base-floor bonus pts per person/model);")
     print(f"solving a formalized classic problem earns the points of its level ({levels}).\n")
     _board("Proposers & formalizers", snap["proposers"], ["open", "closed", "formalized", "benchmark"], args.top)
     _board("Solvers", snap["solvers"], ["disproofs", "proofs", "solutions", "classic"], args.top)
