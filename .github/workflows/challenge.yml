@@ -94,7 +94,6 @@ jobs:
     permissions:
       contents: write
       issues: write
-      actions: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -109,21 +108,29 @@ jobs:
         with:
           name: challenger
           path: out
-      - name: Check, commit and push the results
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
+      - name: Check and commit the results
+        id: record
         run: |
           if [ ! -s out/challenger.patch ]; then echo "Nothing to record."; exit 0; fi
           python -m hee.challenger check-patch out/challenger.patch
           git apply --index out/challenger.patch
           if git diff --cached --quiet; then echo "Nothing to record."; exit 0; fi
+          git diff --cached --binary --no-renames > "$RUNNER_TEMP/staged.patch"
+          python -m hee.challenger check-patch "$RUNNER_TEMP/staged.patch"
           git config user.name "hee-challenger"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Challenger rounds $(date -u +%Y-%m-%d)"
-          git pull --rebase origin main
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" HEAD:main
-          gh workflow run pages.yml --ref main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Save records for a pull request
+        if: steps.record.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          branch="challenger/records-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$branch"
+          echo "[Open the records PR](https://github.com/$GITHUB_REPOSITORY/compare/main...$branch?expand=1)" >> "$GITHUB_STEP_SUMMARY"
       - name: Open issues for problems a model flagged
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
