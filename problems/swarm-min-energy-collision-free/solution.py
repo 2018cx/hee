@@ -1,5 +1,6 @@
 SOLVER = "@xiaoxiaoxiaotao"
-AGENT = "devin/swe-2.1-max"
+HARNESS = "devin"
+MODEL = "swe-2.1-max"
 import numpy as np
 from scipy.optimize import minimize
 

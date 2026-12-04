@@ -1,7 +1,8 @@
 import numpy as np
 
 SOLVER = "@xiaoxiaoxiaotao"
-AGENT = "devin/swe-2.1-max"
+HARNESS = "devin"
+MODEL = "swe-2.1-max"
 
 
 def _quench_micro(J, h, s, Js, cur):

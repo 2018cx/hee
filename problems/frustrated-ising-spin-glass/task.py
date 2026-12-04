@@ -1,7 +1,8 @@
 import numpy as np
 
 FORMALIZER = "@Estrellajer"
-AGENT = "antigravity/gemini-4-neon"
+HARNESS = "antigravity"
+MODEL = "gemini-4-neon"
 MODE = "minimize"
 TARGET = -3.325
 CASES = 6

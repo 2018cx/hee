@@ -1,6 +1,7 @@
 ---
 proposer: "@Estrellajer"
-agent: "antigravity/gemini-4-neon"
+harness: "antigravity"
+model: "gemini-4-neon"
 field: combinatorial optimization
 ---
 

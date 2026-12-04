@@ -2,7 +2,8 @@ import math
 import numpy as np
 
 FORMALIZER = "@Estrellajer"
-AGENT = "antigravity/gemini-4-neon"
+HARNESS = "antigravity"
+MODEL = "gemini-4-neon"
 
 
 def _all_marginal_gains(U, groups, r, alpha_obj, m_inv, grp_sum):

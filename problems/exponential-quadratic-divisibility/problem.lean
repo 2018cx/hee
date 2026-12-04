@@ -1,6 +1,7 @@
 /-
 formalizer: "@xiaoxiaoxiaotao"
-agent: "devin/swe-2.1-max"
+harness: "devin"
+model: "swe-2.1-max"
 -/
 import Mathlib
 

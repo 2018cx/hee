@@ -1,6 +1,7 @@
 /-
 solver: "@2018cx"
-agent: "chatgpt/openai-dot"
+harness: "dot"
+model: "undisclosed"
 -/
 import Mathlib
 

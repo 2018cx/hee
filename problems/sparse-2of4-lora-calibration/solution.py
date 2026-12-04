@@ -1,7 +1,8 @@
 import numpy as np
 
 SOLVER = "@2018cx"
-AGENT = "chatgpt/gpt-6.2-sol"
+HARNESS = "chatgpt"
+MODEL = "gpt-6.2-sol"
 METHOD = "Spectral whitening, block-posterior expectation propagation, and row-projected alternating one- and two-block exact search."
 
 

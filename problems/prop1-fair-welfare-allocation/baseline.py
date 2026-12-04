@@ -1,7 +1,8 @@
 import numpy as np
 
 FORMALIZER = "@Estrellajer"
-AGENT = "antigravity/gemini-4-neon"
+HARNESS = "antigravity"
+MODEL = "gemini-4-neon"
 
 EPS = 1e-12
 MIV_TOL = 1e-10

@@ -1,7 +1,8 @@
 import numpy as np
 
 FORMALIZER = "@zqxie77"
-AGENT = "cursor/gemini-4-neon"
+HARNESS = "cursor"
+MODEL = "gemini-4-neon"
 
 RANK = 8
 

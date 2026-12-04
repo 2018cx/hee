@@ -2,7 +2,8 @@ import numpy as np
 from scipy.optimize import minimize
 
 FORMALIZER = "@zqxie77"
-AGENT = "cursor/gemini-4-neon"
+HARNESS = "cursor"
+MODEL = "gemini-4-neon"
 
 
 def _outer_ring_init(starts, goals, t_steps):

@@ -1,7 +1,8 @@
 import numpy as np
 
 SOLVER = "@2018cx"
-AGENT = "chatgpt/gpt-6.2-sol"
+HARNESS = "chatgpt"
+MODEL = "gpt-6.2-sol"
 METHOD = "Deterministic multistart fractional-density greedy with exact log-det marginals and destroy-and-repair local search."
 
 

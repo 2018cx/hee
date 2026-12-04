@@ -3,7 +3,8 @@ import scipy.optimize as opt
 import scipy.sparse as sp
 
 SOLVER = "@2018cx"
-AGENT = "chatgpt/gpt-6.2-sol"
+HARNESS = "chatgpt"
+MODEL = "gpt-6.2-sol"
 METHOD = "LP reduced-cost screening, restricted 0-1 optimization, and PROP1-safe welfare polishing"
 
 

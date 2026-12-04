@@ -2,7 +2,8 @@ import math
 import numpy as np
 
 SOLVER = "@xiaoxiaoxiaotao"
-AGENT = "Devin / SWE-2.1 Max"
+HARNESS = "devin"
+MODEL = "swe-2.1-max"
 METHOD = "Majorization-Minimization Query-weighted Orthogonal Procrustes with randomized Hadamard-whitened starts and cyclic M-metric coordinate refinement"
 
 

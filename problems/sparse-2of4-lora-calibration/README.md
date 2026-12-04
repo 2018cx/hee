@@ -1,6 +1,7 @@
 ---
 proposer: "@zqxie77"
-agent: "cursor/gemini-4-neon"
+harness: "cursor"
+model: "gemini-4-neon"
 field: machine learning
 ---
 Can a joint 2:4 semi-structured ternary (`{-1, 0, +1}`) pruner and rank-8 low-rank compensator compress calibrated linear layers to output NMSE at most 0.0068?
