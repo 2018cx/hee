@@ -3,4 +3,4 @@
 - [ ] `hee check` passes
 - [ ] `hee review --base origin/main --author <your-login>` passes
 - [ ] Python / optimize problems: `hee run <ID>` verifies the baseline
-- [ ] Any agent or model used is named in `agent` / `AGENT`
+- [ ] Concrete model named in `agent` / `AGENT` as `<harness>/<model>` (e.g. `codex/gpt-5.5`, `claude-code/claude-opus-4-6`; or `human` if zero AI)
