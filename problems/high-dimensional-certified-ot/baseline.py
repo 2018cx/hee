@@ -79,7 +79,7 @@ def fit(inp, method="highs-ds", deadline=40., k=8, cols=4, refine=True, strategy
         if a@z <= 5e-13 * max(abs(obj),1e-12):
             keep = w>0
             return {"source":i[keep],"target":j[keep],"mass":w[keep],"u":u,"v":v}
-        E1 = np.unique(np.r_[E,*next_arcs])
+        E1 = np.unique(np.concatenate([E, *next_arcs]))
         if len(E1)==len(E):
             raise ValueError("reduced-cost search stalled")
         E = E1
