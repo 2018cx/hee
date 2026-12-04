@@ -61,7 +61,8 @@ EASY_X = {
 
 HARD_README = """---
 proposer: "@bob"
-agent: "codex / gpt-5.5"
+harness: "codex"
+model: "gpt-5.5"
 field: combinatorics
 ---
 Every finite integer set of size k >= 2 satisfies 3 * E(A) <= 2 * k^3 + k.
@@ -71,7 +72,8 @@ Every finite integer set of size k >= 2 satisfies 3 * E(A) <= 2 * k^3 + k.
 HARD_PY = """from hee.primitives.sequences import IntSet
 
 FORMALIZER = "@bob"
-AGENT = "codex / gpt-5.5"
+HARNESS = "codex"
+MODEL = "gpt-5.5"
 
 
 def domain(A: IntSet) -> bool:
@@ -117,7 +119,8 @@ Every finite projective plane of order n >= 2 has prime-power order (toy draft s
 
 LEAN_FORMAL = """/-
 formalizer: "@frank"
-agent: "claude-code / opus"
+harness: "claude-code"
+model: "claude-opus-5-5"
 -/
 import Mathlib
 
@@ -198,11 +201,11 @@ def check(P: PointSet) -> bool:
 
 
 def counterexample_json(solver: str, payload: dict, method: str = "") -> str:
-    return json.dumps({"solver": solver, "agent": "codex/gpt-5.5", "counterexample": payload, "method": method})
+    return json.dumps({"solver": solver, "harness": "codex", "model": "gpt-5.5", "counterexample": payload, "method": method})
 
 
 def witness_json(solver: str, payload: dict, method: str = "") -> str:
-    return json.dumps({"solver": solver, "agent": "codex/gpt-5.5", "witness": payload, "method": method})
+    return json.dumps({"solver": solver, "harness": "codex", "model": "gpt-5.5", "witness": payload, "method": method})
 
 
 class GitRepo:
@@ -880,12 +883,13 @@ class ScoringTests(unittest.TestCase):
         rounds = json.loads((self.repo.root / "challenges/prob-0002.json").read_text(encoding="utf-8"))["rounds"]
         self.assertEqual([r["result"] for r in rounds], ["survived"])
 
-        # Bot solves go to the Models board, not the human Solvers board.
+        # Bot non-LLM baseline solves go to the Harnesses board, not People or AI models.
         self.repo.commit("record challenger", when="2026-03-02T00:00:00Z")
         snap = self.snap("2026-03-03T00:00:00Z")
         self.assertEqual(snap["solvers"], [])
-        self.assertEqual(snap["models"][0]["handle"], "hee-baseline")
-        self.assertEqual(snap["models"][0]["points"], 1)
+        self.assertEqual(snap["models"], [])
+        self.assertEqual(snap["harnesses"][0]["handle"], "hee-baseline")
+        self.assertEqual(snap["harnesses"][0]["points"], 1)
 
         again = run_challenges(self.repo.root, dry_run=True)
         self.assertEqual([r for r in again["rounds"] if r["id"] == "prob-0002"], [])
@@ -1193,7 +1197,8 @@ def solve(inp):
 """
 
 OPT_MIN_SOL = """SOLVER = "{solver}"
-AGENT = "codex / gpt-5.5"
+HARNESS = "codex"
+MODEL = "gpt-5.5"
 METHOD = "{method}"
 
 
@@ -1832,15 +1837,18 @@ class HardeningTests(unittest.TestCase):
 
     def test_agent_protocol_and_model_leaderboards(self) -> None:
         from hee.arena import agent_badges, agent_models
+        from hee.registry import check_attribution
         from hee.sandbox import check_agent
         from hee.site import build_static_site
 
         self.assertEqual(agent_models("human"), [])
         self.assertEqual(agent_badges("human"), ["human"])
-        self.assertEqual(agent_models("OpenAI Dot (AI-assisted)"), ["OpenAI Dot"])
+        # OpenAI Dot is a model-opaque harness, so it never credits the AI models board.
+        self.assertEqual(agent_models("OpenAI Dot (AI-assisted)"), [])
+        self.assertEqual(agent_badges("OpenAI Dot (AI-assisted)"), ["dot/undisclosed"])
         self.assertEqual(
             agent_models("Claude Code (Opus 5.5) + OpenAI Codex (gpt-6.2-astra)"),
-            ["Opus 5.5", "gpt-6.2-astra"],
+            ["claude-opus-5-5", "gpt-6.2-astra"],
         )
         self.assertEqual(
             agent_badges("codex/gpt-5.5 + claude-code/claude-opus-4-6"),
@@ -1849,21 +1857,29 @@ class HardeningTests(unittest.TestCase):
         for bad in ("", "   ", "TODO", "model or human", "unknown", "a + b + c + d"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 check_agent(bad, "agent", "test/README.md")
-        # Strict PR validation requires `<harness>/<model>` with a concrete model identifier (or `human`).
-        for bad_strict in ("Gemini", "OpenAI Codex", "Claude Code", "codex/gpt", "claude-code/claude", "gemini-cli/gemini", "devin/devin"):
+        # Strict PR validation rejects legacy non-human `agent` strings and family/harness names.
+        for bad_strict in ("Gemini", "OpenAI Codex", "Claude Code", "codex/gpt", "codex/gpt-5.5"):
             with self.subTest(bad_strict=bad_strict), self.assertRaises(ValueError):
                 check_agent(bad_strict, "agent", "test/README.md", strict=True)
-        for ok_strict in ("human", "codex/gpt-5.5", "claude-code/claude-opus-4-6", "Devin / SWE-2.1 Max", "chatgpt/openai-dot"):
-            self.assertEqual(check_agent(ok_strict, "agent", "test/README.md", strict=True), ok_strict)
+        self.assertEqual(check_agent("human", "agent", "test/README.md", strict=True), "human")
+        for h_ok, m_ok in (
+            ("codex", "gpt-5.5"),
+            ("claude-code", "claude-opus-4-6"),
+            ("devin", "swe-2.1-max"),
+            ("dot", "undisclosed"),
+            ("hee-baseline", "none"),
+        ):
+            attr, _ = check_attribution({"harness": h_ok, "model": m_ok}, "test/README.md", strict=True)
+            self.assertEqual((attr.harnesses, attr.models), ((h_ok,), (m_ok,)))
 
         with tempfile.TemporaryDirectory() as tmp:
             repo = GitRepo(Path(tmp))
             readme = (
-                '---\nproposer: "@alice"\nagent: "claude-code/opus-5.5 + codex/gpt-6.2-astra"\nfield: combinatorics\n---\n'
+                '---\nproposer: "@alice"\nharness: "claude-code, codex"\nmodel: "claude-opus-5-5, gpt-6.2-astra"\nfield: combinatorics\n---\n'
                 "Every finite poset on at least 4 elements admits the claimed chain partition.\n"
             )
             formal = (
-                '/-\nformalizer: "@alice"\nagent: "claude-code/opus-5.5 + codex/gpt-6.2-astra"\n-/\n'
+                '/-\nformalizer: "@alice"\nharness: "claude-code, codex"\nmodel: "claude-opus-5-5, gpt-6.2-astra"\n-/\n'
                 "import Mathlib\ndef HEE.multi_agent_prob : Prop := ∀ n : ℕ, n + 0 = n\n"
             )
             repo.add_problem("multi-agent-prob", readme, "problem.lean", formal)
@@ -1871,16 +1887,174 @@ class HardeningTests(unittest.TestCase):
 
             snap = load_arena_snapshot(repo.root, as_of="2026-03-05T00:00:00Z")  # 4 days = 4 pts
             self.assertEqual(board(snap["proposers"]), {"@alice": 4})
-            # 4 points split evenly across the 2 collaborating models (2 pts each -> sum matches defense.ai = 4).
-            self.assertEqual(board(snap["model_proposers"]), {"opus-5.5": 2, "gpt-6.2-astra": 2})
+            # 4 points split evenly across the 2 collaborating models and harnesses (2 pts each).
+            self.assertEqual(board(snap["model_proposers"]), {"claude-opus-5-5": 2, "gpt-6.2-astra": 2})
+            self.assertEqual(board(snap["harness_proposers"]), {"claude-code": 2, "codex": 2})
             self.assertEqual(snap["totals"]["defense"], {"human": 0, "ai": 4})
 
             out_site = Path(tmp) / "_site"
             build_static_site(repo.root, out_site, as_of="2026-03-05T00:00:00Z")
             api = json.loads((out_site / "problems.json").read_text(encoding="utf-8"))
+            self.assertEqual(api["schema"], 2)
             self.assertEqual(api["scoring"]["solver_base_points"], 1)
             self.assertEqual(api["scoring"]["solver_base_cap"], 5)
             self.assertEqual(len(api["model_proposers"]), 2)
+            self.assertEqual(len(api["harness_proposers"]), 2)
+
+
+class AttributionAndMigrationTests(unittest.TestCase):
+    def test_registry_self_consistency(self) -> None:
+        from hee.registry import RESERVED_MODELS, SLUG_RE, load_registry, model_key
+
+        reg = load_registry()
+        for kind in ("harnesses", "models"):
+            seen_keys = {}
+            for slug, info in reg[kind].items():
+                self.assertRegex(slug, SLUG_RE, f"{kind}.{slug}")
+                self.assertNotIn(slug, RESERVED_MODELS)
+                for tok in (slug, info.get("label", ""), *info.get("aliases", ())):
+                    k = model_key(tok)
+                    if not k:
+                        continue
+                    if k in seen_keys:
+                        self.assertEqual(seen_keys[k], slug, f"alias collision {tok!r} in {kind}")
+                    seen_keys[k] = slug
+        fam_keys = {model_key(f) for f in reg["families"]}
+        for slug in reg["models"]:
+            self.assertNotIn(model_key(slug), fam_keys, f"model {slug!r} overlaps families")
+
+    def test_three_value_model_validation_and_warnings(self) -> None:
+        from hee.registry import check_attribution, read_attribution
+
+        # Mixed forms rejected
+        with self.assertRaises(ValueError):
+            read_attribution({"agent": "human", "harness": "codex", "model": "gpt-5.5"})
+        with self.assertRaises(ValueError):
+            check_attribution({"agent": "human", "harness": "codex", "model": "gpt-5.5"}, "x", strict=True)
+
+        # Paired count, max 3, and forbidden separators
+        for bad_fields in (
+            {"harness": "codex", "model": "gpt-5.5, gpt-6.2-sol"},
+            {"harness": "codex, cursor, devin, dot", "model": "gpt-5.5, gpt-5.5, gpt-5.5, undisclosed"},
+            {"harness": "codex/gpt-5.5", "model": "gpt-5.5"},
+            {"harness": "codex", "model": "gpt-5.5 + gpt-6.2-sol"},
+            {"harness": "codex", "model": "none"},
+            {"harness": "codex", "model": "undisclosed"},
+            {"harness": "codex", "model": "gemini"},
+            {"harness": "codex", "model": "foobar"},  # unknown without digit/hyphen
+            {"harness": "codex"},
+            {"model": "gpt-5.5"},
+        ):
+            with self.subTest(bad_fields=bad_fields), self.assertRaises(ValueError):
+                check_attribution(bad_fields, "test/README.md", strict=True)
+
+        # Valid special cases: opaque harness with explicit model, non-LLM with none, unknown concrete slug warns only
+        attr_dot_concrete, warns = check_attribution({"harness": "dot", "model": "gpt-6.2-astra"}, "x", strict=True)
+        self.assertEqual((attr_dot_concrete.harnesses, attr_dot_concrete.models, warns), (("dot",), ("gpt-6.2-astra",), []))
+        attr_base, warns = check_attribution({"harness": "hee-baseline", "model": "none"}, "x", strict=True)
+        self.assertEqual((attr_base.harnesses, attr_base.models, warns), (("hee-baseline",), ("none",), []))
+        attr_unk, warns = check_attribution({"harness": "codex", "model": "gpt-7.1-foo"}, "x", strict=True)
+        self.assertEqual(attr_unk.models, ("gpt-7.1-foo",))
+        self.assertEqual(len(warns), 1)
+        self.assertIn("registry.json", warns[0])
+
+        # Alias canonicalization & challenger exemption
+        attr_alias, _ = check_attribution({"harness": "chatgpt-dot", "model": "undisclosed"}, "x", strict=True)
+        self.assertEqual((attr_alias.harnesses, attr_alias.models), (("dot",), ("undisclosed",)))
+        attr_opus, _ = check_attribution({"harness": "Claude Code", "model": "Opus 5.5"}, "x", strict=True)
+        self.assertEqual((attr_opus.harnesses, attr_opus.models), (("claude-code",), ("claude-opus-5-5",)))
+        attr_chal, _ = check_attribution({"agent": "gpt-5.5 (HEE challenger, day 7)"}, "x", strict=True)
+        self.assertEqual((attr_chal.harnesses, attr_chal.models), (("hee-challenger",), ("gpt-5.5",)))
+        # Legacy single-field format stays readable under strict=False (historical / untouched PRs)
+        attr_leg, _ = check_attribution({"agent": "antigravity/gemini-4-neon"}, "x", strict=False)
+        self.assertEqual((attr_leg.harnesses, attr_leg.models), (("antigravity",), ("gemini-4-neon",)))
+
+    def test_undisclosed_and_repeated_harness_scoring(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = GitRepo(Path(tmp))
+            # 1) Mixed opaque + concrete: k=2 -> dot gets 2, codex gets 2; only gpt-6.2-astra gets 2 on model board
+            r1 = (
+                '---\nproposer: "@alice"\nharness: "dot, codex"\nmodel: "undisclosed, gpt-6.2-astra"\nfield: math\n---\n'
+                "Every finite group of odd order is solvable (toy statement 1 for attribution test).\n"
+            )
+            f1 = (
+                '/-\nformalizer: "@alice"\nharness: "dot, codex"\nmodel: "undisclosed, gpt-6.2-astra"\n-/\n'
+                "import Mathlib\ndef HEE.attr_test_one : Prop := ∀ n : ℕ, n + 0 = n\n"
+            )
+            # 2) Same harness running 2 models: codex gets full 4 pts (open=1), each model gets 2 pts
+            r2 = (
+                '---\nproposer: "@bob"\nharness: "codex, codex"\nmodel: "gpt-5.5, gpt-6.2-sol"\nfield: math\n---\n'
+                "Every finite group of prime order is cyclic (toy statement 2 for attribution test).\n"
+            )
+            f2 = (
+                '/-\nformalizer: "@bob"\nharness: "codex, codex"\nmodel: "gpt-5.5, gpt-6.2-sol"\n-/\n'
+                "import Mathlib\ndef HEE.attr_test_two : Prop := ∀ n : ℕ, 0 + n = n\n"
+            )
+            repo.add_problem("attr-test-one", r1, "problem.lean", f1)
+            repo.add_problem("attr-test-two", r2, "problem.lean", f2)
+            repo.commit("open both", when="2026-03-01T00:00:00Z")
+
+            snap = load_arena_snapshot(repo.root, as_of="2026-03-05T00:00:00Z")  # 4 days = 4 pts each
+            self.assertEqual(board(snap["model_proposers"]), {"gpt-6.2-astra": 2, "gpt-5.5": 2, "gpt-6.2-sol": 2})
+            self.assertEqual(board(snap["harness_proposers"]), {"codex": 6, "dot": 2})
+            codex_row = next(r for r in snap["harness_proposers"] if r["handle"] == "codex")
+            self.assertEqual(codex_row["open"], 2)  # 1 per problem, not double-counted
+            for mrow in snap["model_proposers"] + snap["models"]:
+                self.assertNotIn(mrow["handle"].lower(), ("none", "undisclosed"))
+
+    def test_front_matter_inline_comments_and_templates_pass_strict(self) -> None:
+        from hee.cli import BASELINE_TEMPLATE, LEAN_TEMPLATE, PY_TEMPLATE, README_TEMPLATE, TASK_TEMPLATE
+        from hee.lean import parse_header
+        from hee.registry import check_attribution
+        from hee.sandbox import parse_front_matter
+
+        raw, _ = parse_front_matter("---\nproposer: \"@a\"\nagent: human  # inline comment\n---\nBody\n")
+        self.assertEqual(raw["agent"], "human")
+        lmeta = parse_header("/-\nformalizer: \"@a\"\nagent: human -- inline comment\n-/\n")
+        self.assertEqual(lmeta["agent"], "human")
+
+        # All 5 CLI templates render to strict-valid attribution
+        r_raw, _ = parse_front_matter(README_TEMPLATE.format(proposer="@a", field="math"))
+        check_attribution(r_raw, "README.md", strict=True)
+        l_raw = parse_header(LEAN_TEMPLATE.format(formalizer="@a", ident="HEE.x"))
+        check_attribution(l_raw, "problem.lean", strict=True)
+        for tpl in (
+            PY_TEMPLATE.format(domain="programs", cls="Input", var="x", formalizer="@a", domain_expr="True", check_expr="True"),
+            TASK_TEMPLATE.format(formalizer="@a"),
+        ):
+            self.assertIn('AGENT = "human"', tpl)
+            self.assertNotIn("# or", tpl)
+        self.assertIn('FORMALIZER = "@a"', BASELINE_TEMPLATE.format(formalizer="@a"))
+
+    def test_migration_idempotent_zero_space_and_ambiguous_guard(self) -> None:
+        from hee.migrate import migrate_repo
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = GitRepo(Path(tmp))
+            repo.write("problems/p-mig/README.md", '---\nproposer: "@a"\nagent: "Gemini"\nfield: math\n---\nStatement long enough for check.\n')
+            repo.write("problems/p-mig/solution.py", 'SOLVER = "@b"\nAGENT="OpenAI Dot (AI-assisted)"\nMETHOD = "m"\ndef solve(x): return x\n')
+            repo.write("problems/p-mig/witness.json", '{\n  "solver": "@b",\n  "agent": "Devin / SWE-2.1 Max",\n  "witness": {"val": 1}\n}\n')
+            repo.write("problems/p-amb/README.md", '---\nproposer: "@b"\nagent: "chatgpt-dot/gpt-6.2-sol"\nfield: math\n---\nAmbiguous problem statement here.\n')
+            repo.write("problems/p-hist/README.md", '---\nproposer: "Euler"\nhistorical: true\nfield: math\n---\nHistorical statement long enough.\n')
+            repo.write("problems/p-hist/counterexample.json", '{\n  "solver": "Lander",\n  "agent": "computer search (CDC 6600)",\n  "counterexample": {"values": [1]}\n}\n')
+
+            rep1 = migrate_repo(repo.root, write=True)
+            self.assertEqual(len(rep1.updated), 3)
+            self.assertEqual(rep1.skipped_historical, ["p-hist"])
+            self.assertEqual(len(rep1.ambiguous), 1)
+            self.assertIn('harness: "antigravity"\nmodel: "carbon-high"', (repo.root / "problems/p-mig/README.md").read_text())
+            self.assertIn('HARNESS = "dot"\nMODEL = "undisclosed"', (repo.root / "problems/p-mig/solution.py").read_text())
+            self.assertIn('"harness": "devin",\n  "model": "swe-2.1-max"', (repo.root / "problems/p-mig/witness.json").read_text())
+            # Ambiguous file MUST stay untouched (not silently aliased to dot)
+            self.assertIn('agent: "chatgpt-dot/gpt-6.2-sol"', (repo.root / "problems/p-amb/README.md").read_text())
+            # Historical file MUST stay untouched
+            self.assertIn("CDC 6600", (repo.root / "problems/p-hist/counterexample.json").read_text())
+
+            # Second pass is idempotent
+            rep2 = migrate_repo(repo.root, write=True)
+            self.assertEqual(len(rep2.updated), 0)
+            self.assertEqual(len(rep2.skipped_already), 3)
+            self.assertEqual(len(rep2.ambiguous), 1)
 
 
 if __name__ == "__main__":

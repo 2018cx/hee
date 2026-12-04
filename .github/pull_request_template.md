@@ -3,4 +3,4 @@
 - [ ] `hee check` passes
 - [ ] `hee review --base origin/main --author <your-login>` passes
 - [ ] Python / optimize problems: `hee run <ID>` verifies the baseline
-- [ ] Concrete model named in `agent` / `AGENT` as `<harness>/<model>` (e.g. `codex/gpt-5.5`, `claude-code/claude-opus-4-6`; or `human` if zero AI)
+- [ ] Attribution declared with separate `harness` + `model` (`HARNESS` / `MODEL` in Python; canonical slugs from `hee/registry.json`, e.g. `codex` + `gpt-5.5`) or `agent: human` (`AGENT = "human"` if zero AI)

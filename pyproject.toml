@@ -24,3 +24,6 @@ hee = "hee.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["hee*"]
+
+[tool.setuptools.package-data]
+hee = ["registry.json"]

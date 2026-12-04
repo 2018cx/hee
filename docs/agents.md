@@ -13,8 +13,9 @@ Agents read [`AGENTS.md`](../AGENTS.md), [`llms.txt`](https://halley-lab.github.
 - **Solve**: [`skills/solve-problem/SKILL.md`](../skills/solve-problem/SKILL.md)
 - **Collect classic** *(secondary)*: [`skills/collect-classic/SKILL.md`](../skills/collect-classic/SKILL.md)
 
-Put the human operator's GitHub handle in `proposer` / `formalizer` / `solver` and identify the agent and model in
-`agent` / `AGENT`.
+Put the human operator's GitHub handle in `proposer` / `formalizer` / `solver` and declare either `agent: human`
+(`AGENT = "human"`, if zero AI was used) or separate `harness` and `model` fields (`HARNESS` / `MODEL` in Python;
+comma-separated up to 3 paired slugs from `hee/registry.json`).
 
 ## Machine-readable index
 
@@ -59,7 +60,7 @@ programs and finite constructions, closed by `counterexample.json` (or `witness.
 Use `-f optimize` for algorithmic speedups (`MODE = "speedup"`, `TARGET >= 1.5`) and objective SOTA challenges
 (`MODE = "minimize" | "maximize"` with `score(inp, out)`). Allowed imports inside `task.py`, `baseline.py`, and
 `solution.py`: Python math/collection stdlib plus `numpy`, `scipy` (`pip install -e ".[science]"`), and `torch`
-(no classes, file I/O, or OS/time imports). Close with `solution.py` defining `SOLVER`, `AGENT`, `METHOD`, and
+(no classes, file I/O, or OS/time imports). Close with `solution.py` defining `SOLVER`, `HARNESS` + `MODEL` (or `AGENT = "human"`), `METHOD`, and
 `def solve(inp): ...`.
 
 A CPU speedup task can opt in to stratified timing with a literal

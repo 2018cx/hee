@@ -40,7 +40,8 @@ from hee.formats import (
 )
 from hee.history import added_commits
 from hee.optimize import parse_solution_meta
-from hee.sandbox import ID_RE, check_agent, parse_front_matter
+from hee.registry import check_attribution
+from hee.sandbox import ID_RE, parse_front_matter
 
 MARKER = "<!-- hee-triage -->"
 # Formal files that are Python code executed by workflows on `main` (challenger) once merged.
@@ -106,7 +107,7 @@ def verify_json_closing_static(repo_root: Path, pid: str, cname: str, text: str,
         try:
             info = read_closer(rec, tmp_path, run_bench=False)
             if not rec.historical:
-                check_agent(info["agent"], "agent", f"{pid}/{cname}", strict=True)
+                check_attribution(info["raw_attribution"], f"{pid}/{cname}", strict=True)
         except Exception as exc:  # noqa: BLE001
             return False, f"{pid}/{cname}: {exc}"
     ok, err = _check_closing_policy(repo_root, rec, info["solver"], info.get("method", ""), author, "'method' field")
@@ -131,7 +132,7 @@ def verify_machine_closing(repo_root: Path, pid: str, cname: str, text: str, aut
         try:
             info = read_closer(rec, tmp_path, run_bench=True)
             if not rec.historical:
-                check_agent(info["agent"], "agent", f"{pid}/{cname}", strict=True)
+                check_attribution(info["raw_attribution"], f"{pid}/{cname}", strict=True)
         except Exception as exc:  # noqa: BLE001
             return False, f"{pid}/{cname}: {exc}"
     ok, err = _check_closing_policy(repo_root, rec, info["solver"], info.get("method", ""), author, "'method' field")
@@ -155,7 +156,7 @@ def verify_optimize_closing_static(repo_root: Path, pid: str, cname: str, text: 
     try:
         meta = parse_solution_meta(text, f"{pid}/{cname}", rec.historical)
         if not rec.historical:
-            check_agent(meta["agent"], "AGENT", f"{pid}/{cname}", strict=True)
+            check_attribution(meta["raw_attribution"], f"{pid}/{cname}", strict=True)
     except Exception as exc:  # noqa: BLE001
         return False, f"{pid}/{cname}: {exc}"
     ok, err = _check_closing_policy(repo_root, rec, meta["solver"], meta.get("method", ""), author, "`METHOD` string")

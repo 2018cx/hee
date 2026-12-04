@@ -44,22 +44,25 @@ from hee.formats import (
     read_closer,
 )
 from hee.history import added_commits, format_iso, head_revision, parse_iso
+from hee.registry import (
+    Attribution,
+    canonical,
+    is_non_llm_harness,
+    is_scored_model,
+    model_key as _model_key,
+    read_attribution,
+)
 
 CLOSED = ("proved", "disproved", "solved")
 STAGES = ("candidate", "benchmark", "dataset")
 BOT = "@hee-challenger"
 
-_QUALIFIER_RE = re.compile(
-    r"\s*\((?:ai[- ]assisted|human[- ](?:assisted|guided)|assisted|hee challenger[^)]*)\)\s*$",
-    re.IGNORECASE,
-)
-_PAREN_MODEL_RE = re.compile(r"^([^(]+?)\s*\(([^()]+)\)$")
-_HUMAN_TOKENS = {"human", "pure human", "hand computation", "none"}
 
-
-def _model_key(name: str) -> str:
-    """Case- and separator-insensitive key so `'OpenAI Dot'` and `'openai-dot'` merge cleanly."""
-    return re.sub(r"[\s._-]+", "", (name or "").strip().lower())
+def attr_pairs(attr: Optional[Attribution]) -> List[Tuple[str, str]]:
+    """Return canonical `(harness, model)` pairs for an `Attribution` (`[]` for pure human)."""
+    if attr is None or attr.human:
+        return []
+    return list(attr.pairs)
 
 
 def parse_agent_entries(agent: str) -> List[Tuple[str, str]]:
@@ -67,45 +70,23 @@ def parse_agent_entries(agent: str) -> List[Tuple[str, str]]:
     raw = (agent or "").strip()
     if not raw:
         return []
-    out: List[Tuple[str, str]] = []
-    seen: Set[str] = set()
-    for part in raw.split("+"):
-        tok = _QUALIFIER_RE.sub("", part.strip()).strip()
-        if not tok:
-            continue
-        low = tok.lower()
-        if low in _HUMAN_TOKENS or low.startswith("computer search"):
-            continue
-        if "/" in tok:
-            h, m = [s.strip() for s in tok.split("/", 1)]
-        else:
-            pm = _PAREN_MODEL_RE.match(tok)
-            if pm:
-                h, m = pm.group(1).strip(), pm.group(2).strip()
-            else:
-                h, m = "", tok
-        model = m or h
-        if not model or model.lower() in _HUMAN_TOKENS:
-            continue
-        key = _model_key(model)
-        if key and key not in seen:
-            seen.add(key)
-            out.append((h, model))
-    return out
+    return attr_pairs(read_attribution({"agent": raw}))
 
 
 def agent_models(agent: str) -> List[str]:
-    """Canonical model names extracted from `agent` (`[]` for human)."""
-    return [m for _, m in parse_agent_entries(agent)]
+    """Canonical scored model slugs extracted from `agent` (`[]` for human / undisclosed / none)."""
+    raw = (agent or "").strip()
+    if not raw:
+        return []
+    return read_attribution({"agent": raw}).scored_models
 
 
 def agent_badges(agent: str) -> List[str]:
     """Compact display labels (`harness/model` or `model`, or `['human']` when explicitly human)."""
-    entries = parse_agent_entries(agent)
-    if entries:
-        return [f"{h}/{m}" if h and h.lower() != m.lower() else m for h, m in entries]
     raw = (agent or "").strip()
-    return ["human"] if raw and "human" in raw.lower() else []
+    if not raw:
+        return []
+    return read_attribution({"agent": raw}).badges()
 
 
 def model_of(agent: str) -> str:
@@ -233,13 +214,15 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
 
     proposers = _Board(("open", "closed", "formalized", "benchmark"))
     model_proposers = _Board(("open", "closed", "formalized", "benchmark"), normalize_model=True)
+    harness_proposers = _Board(("open", "closed", "formalized", "benchmark"), normalize_model=True)
     solvers = _Board(("disproofs", "proofs", "solutions", "classic"))
     totals = {"defense": {"human": 0.0, "ai": 0.0}, "attack": {"human": 0.0, "ai": 0.0}}
     models: Dict[str, Dict[str, Any]] = {}
+    harnesses: Dict[str, Dict[str, Any]] = {}
 
-    def model_row(name: str) -> Dict[str, Any]:
+    def _solver_row(store: Dict[str, Dict[str, Any]], name: str) -> Dict[str, Any]:
         k = _model_key(name) or name.lower()
-        return models.setdefault(
+        return store.setdefault(
             k,
             {
                 "handle": name,
@@ -254,9 +237,15 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
             },
         )
 
+    def model_row(name: str) -> Dict[str, Any]:
+        return _solver_row(models, name)
+
+    def harness_row(name: str) -> Dict[str, Any]:
+        return _solver_row(harnesses, name)
+
     problems: List[Dict[str, Any]] = []
-    pending_defense: List[Tuple[datetime, str, Record, Dict[str, Any], bool, str, float]] = []
-    pending_closed: List[Tuple[datetime, str, Dict[str, Any], bool, float, float]] = []
+    pending_defense: List[Tuple[datetime, str, Record, Dict[str, Any], bool, Attribution, float]] = []
+    pending_closed: List[Tuple[datetime, str, Dict[str, Any], Attribution, bool, float, float]] = []
 
     for pdir in problem_dirs(repo_root):
         readme = pdir / README_FILE
@@ -284,7 +273,11 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
         classic = rec.tag == "classic"
         level_pts = float(cfg["classic_points"].get(rec.meta.get("level", ""), 0)) if classic else 0.0
         shared = bool(rec.formalizer) and rec.formalizer.lower() != rec.proposer.lower()
-        eff_prop_agent = rec.proposer_agent if shared else (rec.formalizer_agent or rec.proposer_agent)
+        p_attr = rec.proposer_attr or read_attribution({"agent": rec.proposer_agent})
+        f_attr = rec.formalizer_attr or (read_attribution({"agent": rec.formalizer_agent}) if rec.formalizer_agent else Attribution(human=False))
+        eff_prop_attr = p_attr if shared else (f_attr if (f_attr.human or f_attr.pairs or f_attr.legacy) else p_attr)
+        eff_prop_pairs = attr_pairs(eff_prop_attr)
+        f_pairs = attr_pairs(f_attr) if shared else []
 
         item: Dict[str, Any] = {
             "id": rec.id,
@@ -305,12 +298,16 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
             "statement": rec.statement,
             "proposer": rec.proposer,
             "agent": rec.proposer_agent,
-            "agent_badge": " + ".join(agent_badges(eff_prop_agent)),
-            "proposer_models": agent_models(eff_prop_agent),
+            "agent_badge": " + ".join(eff_prop_attr.badges()),
+            "proposer_models": eff_prop_attr.scored_models,
+            "proposer_harnesses": eff_prop_attr.scored_harnesses,
+            "proposer_pairs": [[h, m] for h, m in eff_prop_pairs],
             "formalizer": rec.formalizer,
             "formalizer_agent": rec.formalizer_agent,
-            "formalizer_badge": " + ".join(agent_badges(rec.formalizer_agent)) if shared else "",
-            "formalizer_models": agent_models(rec.formalizer_agent) if shared else [],
+            "formalizer_badge": " + ".join(f_attr.badges()) if shared else "",
+            "formalizer_models": f_attr.scored_models if shared else [],
+            "formalizer_harnesses": f_attr.scored_harnesses if shared else [],
+            "formalizer_pairs": [[h, m] for h, m in f_pairs],
             "historical": rec.historical,
             "lean_restatement": rec.fmt == "python" and rec.has_lean,
             "stage": "",
@@ -337,10 +334,22 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
         item["rounds"] = len([r for r in rounds if r.get("result") == "survived"])
         item["models_tried"] = sorted({r.get("model", "") for r in rounds if r.get("model")})
         for r in rounds:
-            if r.get("model") and r.get("result") in ("survived", "solved"):
-                row = model_row(r["model"])
-                row["rounds"] += 1
-                row["survived"] += int(r["result"] == "survived")
+            rm = r.get("model")
+            if rm and r.get("result") in ("survived", "solved"):
+                h_cand, h_known = canonical("harness", rm)
+                if h_known and is_non_llm_harness(h_cand):
+                    hrow = harness_row(h_cand)
+                    hrow["rounds"] += 1
+                    hrow["survived"] += int(r["result"] == "survived")
+                else:
+                    m_slug, _ = canonical("model", rm)
+                    if is_scored_model(m_slug):
+                        row = model_row(m_slug)
+                        row["rounds"] += 1
+                        row["survived"] += int(r["result"] == "survived")
+                    hrow = harness_row("hee-challenger")
+                    hrow["rounds"] += 1
+                    hrow["survived"] += int(r["result"] == "survived")
 
         void = voided.get(rec.id)
         if void:
@@ -358,9 +367,12 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
 
         assert opened is not None
         end = now
+        closer_attr = Attribution(human=False)
         if closers:
             closer = closers[0]
             info = read_closer(rec, closer, run_lean=run_lean, run_bench=False)
+            closer_attr = info.get("attribution") or read_attribution({"agent": info.get("agent", "")})
+            c_pairs = attr_pairs(closer_attr)
             merged = added(closer)
             crel = closer.relative_to(repo_root).as_posix()
             end = max(merged, opened)
@@ -372,8 +384,10 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
                 machine_checked=True,
                 solver=info["solver"],
                 solver_agent=info["agent"],
-                solver_badge=" + ".join(agent_badges(info["agent"])),
-                solver_models=agent_models(info["agent"]),
+                solver_badge=" + ".join(closer_attr.badges()),
+                solver_models=closer_attr.scored_models,
+                solver_harnesses=closer_attr.scored_harnesses,
+                solver_pairs=[[h, m] for h, m in c_pairs],
                 method=info.get("method", ""),
             )
             if "payload" in info:
@@ -425,14 +439,15 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
             continue
 
         if not classic:
-            pending_defense.append((opened, rec.id, rec, item, shared, eff_prop_agent, surv))
+            pending_defense.append((opened, rec.id, rec, item, shared, eff_prop_attr, surv))
 
         if closed:
-            pending_closed.append((end, rec.id, item, classic, level_pts, surv))
+            pending_closed.append((end, rec.id, item, closer_attr, classic, level_pts, surv))
 
     # Settle proposer/formalizer base floor (`base_points`, capped at `base_points_cap`) in chronological `opened_at` order.
     prop_base_used: Dict[str, float] = {}
     mprop_base_used: Dict[str, float] = {}
+    hprop_base_used: Dict[str, float] = {}
 
     def _credit_defense_person(handle: str, surv_val: float, self_closed: bool) -> float:
         if self_closed:
@@ -444,55 +459,87 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
         prop_base_used[hk] = prop_base_used.get(hk, 0.0) + grant
         return surv_val + grant
 
-    def _credit_defense_models(mods: List[str], surv_val: float, self_closed: bool, **counts: int) -> None:
-        if not mods:
+    def _credit_defense_pairs(pairs: List[Tuple[str, str]], surv_val: float, self_closed: bool, **counts: int) -> None:
+        if not pairs:
             return
-        k = len(mods)
-        for m in mods:
-            if self_closed:
-                m_pts = 0.0
-            else:
-                m_surv = surv_val / k
-                m_need = max(0.0, base_pts / k - m_surv)
+        k = len(pairs)
+        seen_m: Set[str] = set()
+        seen_h: Set[str] = set()
+        for h, m in pairs:
+            if is_scored_model(m):
                 mk = _model_key(m) or m.lower()
-                m_rem = max(0.0, base_cap - mprop_base_used.get(mk, 0.0))
-                m_grant = min(m_need, m_rem)
-                mprop_base_used[mk] = mprop_base_used.get(mk, 0.0) + m_grant
-                m_pts = m_surv + m_grant
-            model_proposers.add(m, m_pts, **counts)
+                if self_closed:
+                    m_pts = 0.0
+                else:
+                    m_surv = surv_val / k
+                    m_need = max(0.0, base_pts / k - m_surv)
+                    m_rem = max(0.0, base_cap - mprop_base_used.get(mk, 0.0))
+                    m_grant = min(m_need, m_rem)
+                    mprop_base_used[mk] = mprop_base_used.get(mk, 0.0) + m_grant
+                    m_pts = m_surv + m_grant
+                m_counts = counts if mk not in seen_m else {}
+                seen_m.add(mk)
+                model_proposers.add(m, m_pts, **m_counts)
+            if h:
+                hk = _model_key(h) or h.lower()
+                if self_closed:
+                    h_pts = 0.0
+                else:
+                    h_surv = surv_val / k
+                    h_need = max(0.0, base_pts / k - h_surv)
+                    h_rem = max(0.0, base_cap - hprop_base_used.get(hk, 0.0))
+                    h_grant = min(h_need, h_rem)
+                    hprop_base_used[hk] = hprop_base_used.get(hk, 0.0) + h_grant
+                    h_pts = h_surv + h_grant
+                h_counts = counts if hk not in seen_h else {}
+                seen_h.add(hk)
+                harness_proposers.add(h, h_pts, **h_counts)
 
-    for _, _, rec, item, shared, eff_prop_agent, surv in sorted(pending_defense, key=lambda x: (x[0], x[1])):
+    for _, _, rec, item, shared, eff_prop_attr, surv in sorted(pending_defense, key=lambda x: (x[0], x[1])):
         sc = bool(item.get("self_closed"))
         state_col = "open" if item["status"] == "open" else "closed"
         in_bench = int(item["stage"] in ("benchmark", "dataset"))
         prop_pts = _credit_defense_person(rec.proposer, surv, sc)
         item["proposer_points"] = _num(prop_pts)
         if shared:
+            p_attr = rec.proposer_attr or read_attribution({"agent": rec.proposer_agent})
+            f_attr = rec.formalizer_attr or read_attribution({"agent": rec.formalizer_agent})
             form_pts = _credit_defense_person(rec.formalizer, surv, sc)
             item["formalizer_points"] = _num(form_pts)
-            proposers.add(rec.proposer, prop_pts, badges=agent_badges(rec.proposer_agent), **{state_col: 1, "benchmark": in_bench})
-            proposers.add(rec.formalizer, form_pts, badges=agent_badges(rec.formalizer_agent), formalized=1, benchmark=in_bench)
-            totals["defense"]["ai" if is_ai(rec.proposer_agent) else "human"] += prop_pts
-            totals["defense"]["ai" if is_ai(rec.formalizer_agent) else "human"] += form_pts
-            _credit_defense_models(agent_models(rec.proposer_agent), surv, sc, **{state_col: 1, "benchmark": in_bench})
-            _credit_defense_models(agent_models(rec.formalizer_agent), surv, sc, formalized=1, benchmark=in_bench)
+            proposers.add(rec.proposer, prop_pts, badges=p_attr.badges(), **{state_col: 1, "benchmark": in_bench})
+            proposers.add(rec.formalizer, form_pts, badges=f_attr.badges(), formalized=1, benchmark=in_bench)
+            totals["defense"]["ai" if p_attr.is_ai else "human"] += prop_pts
+            totals["defense"]["ai" if f_attr.is_ai else "human"] += form_pts
+            _credit_defense_pairs(attr_pairs(p_attr), surv, sc, **{state_col: 1, "benchmark": in_bench})
+            _credit_defense_pairs(attr_pairs(f_attr), surv, sc, formalized=1, benchmark=in_bench)
         else:
-            proposers.add(rec.proposer, prop_pts, badges=agent_badges(eff_prop_agent), **{state_col: 1, "benchmark": in_bench})
-            totals["defense"]["ai" if is_ai(eff_prop_agent) else "human"] += prop_pts
-            _credit_defense_models(agent_models(eff_prop_agent), surv, sc, **{state_col: 1, "benchmark": in_bench})
+            proposers.add(rec.proposer, prop_pts, badges=eff_prop_attr.badges(), **{state_col: 1, "benchmark": in_bench})
+            totals["defense"]["ai" if eff_prop_attr.is_ai else "human"] += prop_pts
+            _credit_defense_pairs(attr_pairs(eff_prop_attr), surv, sc, **{state_col: 1, "benchmark": in_bench})
 
     # Settle closed problems in chronological `closed_at` order so `solver_base_cap` is deterministic.
     person_base_used: Dict[str, float] = {}
     model_base_used: Dict[str, float] = {}
-    for _, _, item, classic, level_pts, surv in sorted(pending_closed, key=lambda x: (x[0], x[1])):
+    harness_base_used: Dict[str, float] = {}
+    for _, _, item, closer_attr, classic, level_pts, surv in sorted(pending_closed, key=lambda x: (x[0], x[1])):
         kind = "proofs" if item["status"] == "proved" else ("solutions" if item["status"] == "solved" else "disproofs")
         is_bot = item["solver"] == BOT
         if is_bot:
-            item["closed_by_model"] = model_of(item["solver_agent"])
+            bot_pairs = attr_pairs(closer_attr)
+            if not bot_pairs:
+                m_fallback = model_of(item["solver_agent"])
+                h_cand, h_known = canonical("harness", m_fallback)
+                if h_known and is_non_llm_harness(h_cand):
+                    bot_pairs = [(h_cand, "none")]
+                else:
+                    bot_pairs = [("hee-challenger", m_fallback)]
+            item["closed_by_model"] = (
+                bot_pairs[0][1] if is_scored_model(bot_pairs[0][1]) else bot_pairs[0][0]
+            )
 
         if item.get("self_closed"):
             if not is_bot:
-                solvers.add(item["solver"], 0.0, badges=agent_badges(item["solver_agent"]), **{kind: 1, "classic": int(classic)})
+                solvers.add(item["solver"], 0.0, badges=closer_attr.badges(), **{kind: 1, "classic": int(classic)})
             continue
 
         if classic:
@@ -511,44 +558,73 @@ def load_arena_snapshot(repo_root: Path, as_of: Optional[str] = None, run_lean: 
             item["solver_bonus"] = _num(grant)
 
         if not is_bot:
-            solvers.add(item["solver"], solver_pts, badges=agent_badges(item["solver_agent"]), **{kind: 1, "classic": int(classic)})
-            totals["attack"]["ai" if is_ai(item["solver_agent"]) else "human"] += solver_pts
+            solvers.add(item["solver"], solver_pts, badges=closer_attr.badges(), **{kind: 1, "classic": int(classic)})
+            totals["attack"]["ai" if closer_attr.is_ai else "human"] += solver_pts
 
-        s_mods = [item["closed_by_model"]] if is_bot else agent_models(item["solver_agent"])
-        if s_mods:
-            k = len(s_mods)
-            for m in s_mods:
-                if classic:
-                    m_pts = level_pts / k
-                else:
-                    m_surv = surv / k
-                    m_need = max(0.0, solver_base / k - m_surv)
+        s_pairs = bot_pairs if is_bot else attr_pairs(closer_attr)
+        if s_pairs:
+            k = len(s_pairs)
+            seen_m: Set[str] = set()
+            seen_h: Set[str] = set()
+            for h, m in s_pairs:
+                if is_scored_model(m):
                     mkey = _model_key(m) or m.lower()
-                    m_rem = max(0.0, solver_base_cap - model_base_used.get(mkey, 0.0))
-                    m_grant = min(m_need, m_rem)
-                    model_base_used[mkey] = model_base_used.get(mkey, 0.0) + m_grant
-                    m_pts = m_surv + m_grant
-                mrow = model_row(m)
-                mrow["points"] += m_pts
-                mrow["solved"] += 1
-                mrow[kind] += 1
-                mrow["classic"] += int(classic)
+                    if classic:
+                        m_pts = level_pts / k
+                    else:
+                        m_surv = surv / k
+                        m_need = max(0.0, solver_base / k - m_surv)
+                        m_rem = max(0.0, solver_base_cap - model_base_used.get(mkey, 0.0))
+                        m_grant = min(m_need, m_rem)
+                        model_base_used[mkey] = model_base_used.get(mkey, 0.0) + m_grant
+                        m_pts = m_surv + m_grant
+                    mrow = model_row(m)
+                    mrow["points"] += m_pts
+                    if mkey not in seen_m:
+                        seen_m.add(mkey)
+                        mrow["solved"] += 1
+                        mrow[kind] += 1
+                        mrow["classic"] += int(classic)
+                if h:
+                    hkey = _model_key(h) or h.lower()
+                    if classic:
+                        h_pts = level_pts / k
+                    else:
+                        h_surv = surv / k
+                        h_need = max(0.0, solver_base / k - h_surv)
+                        h_rem = max(0.0, solver_base_cap - harness_base_used.get(hkey, 0.0))
+                        h_grant = min(h_need, h_rem)
+                        harness_base_used[hkey] = harness_base_used.get(hkey, 0.0) + h_grant
+                        h_pts = h_surv + h_grant
+                    hrow = harness_row(h)
+                    hrow["points"] += h_pts
+                    if hkey not in seen_h:
+                        seen_h.add(hkey)
+                        hrow["solved"] += 1
+                        hrow[kind] += 1
+                        hrow["classic"] += int(classic)
 
     for side in totals.values():
         for k in side:
             side[k] = _num(side[k])
 
     return {
+        "schema": 2,
         "as_of": format_iso(now),
         "revision": head_revision(repo_root),
         "problems": problems,
         "proposers": proposers.ranked(),
         "model_proposers": model_proposers.ranked(),
+        "harness_proposers": harness_proposers.ranked(),
         "solvers": solvers.ranked(),
         "totals": totals,
         "models": sorted(
             (dict(m, points=_num(m["points"])) for m in models.values()),
             key=lambda m: (-m["points"], -m["solved"], m["handle"].lower()),
+        ),
+        "harnesses": sorted(
+            (dict(h, points=_num(h["points"])) for h in harnesses.values()),
+            key=lambda h: (-h["points"], -h["solved"], h["handle"].lower()),
         ),
     }
 
