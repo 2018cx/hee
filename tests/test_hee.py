@@ -1273,6 +1273,10 @@ class OptimizeTests(unittest.TestCase):
             (pdir / "README.md").write_text(OPT_MIN_README, encoding="utf-8")
             (pdir / "task.py").write_text(OPT_MIN_TASK, encoding="utf-8")
             (pdir / "baseline.py").write_text(OPT_MIN_BASE, encoding="utf-8")
+            with mock.patch("hee.optimize._run_isolated", side_effect=AssertionError("unexpected subprocess")):
+                static_rep = validate_record(pdir, run_bench=False)
+            self.assertTrue(static_rep.get("static_only"))
+
             rep = validate_optimize_problem(pdir, "opt-0001")
             self.assertGreater(rep["baseline_score"], 0.15)
 

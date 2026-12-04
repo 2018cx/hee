@@ -301,7 +301,7 @@ def _check_all(root: Path, run_bench: bool = False) -> int:
     for pdir in dirs:
         rel = pdir.relative_to(root)
         try:
-            rep = validate_record(pdir, allow_missing_science=(not run_bench))
+            rep = validate_record(pdir, allow_missing_science=(not run_bench), run_bench=run_bench)
             rec = load_record(pdir)
             fp = fingerprint_record(rec)
             if fp in seen_fp:
@@ -325,6 +325,8 @@ def _check_all(root: Path, run_bench: bool = False) -> int:
                     status += f" (baseline {rep['baseline_ms']} ms)"
                 elif "baseline_score" in rep:
                     status += f" (baseline {rep['baseline_score']:g})"
+                elif rep.get("static_only"):
+                    status += " (static ok)"
                 elif "skipped_missing" in rep:
                     status += f" (static ok; install {rep['skipped_missing']} to run baseline)"
             for closer in found:
@@ -648,7 +650,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("problem", nargs="?")
     p.add_argument("candidate", nargs="?", help="Candidate JSON (Python), solution.py, or .lean proof file")
     p.add_argument("--lean", action="store_true", help="Also run Lean compilation & baseline checks (needs Lean)")
-    p.add_argument("--bench", action="store_true", help="Re-run runtime benchmarks on already-closed optimization solutions")
+    p.add_argument("--bench", action="store_true", help="Run full runtime benchmarks across all optimization baselines and solutions")
     p.set_defaults(func=cmd_check)
 
     p = sub.add_parser("review", help="Referee the problem changes of a pull request")
