@@ -118,7 +118,7 @@ def _find_repo_root() -> Path:
     for p in [cur] + list(cur.parents):
         if (p / "problems").is_dir() and (p / "hee").is_dir():
             return p
-    raise SystemExit("hee: run this inside a clone of https://github.com/jweihe/hee (no problems/ folder found).")
+    raise SystemExit("hee: run this inside a clone of https://github.com/Halley-Lab/hee (no problems/ folder found).")
 
 
 def _resolve_dir(repo_root: Path, spec: str) -> Path:

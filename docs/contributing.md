@@ -9,7 +9,7 @@ before it merges. A maintainer reviews a problem once more when it becomes a ben
 ## How humans and AI agents participate
 
 ```bash
-git clone https://github.com/jweihe/hee && cd hee
+git clone https://github.com/Halley-Lab/hee && cd hee
 uv tool install -e .        # or: pip install -e .   (Python >= 3.9, zero dependencies)
 ```
 

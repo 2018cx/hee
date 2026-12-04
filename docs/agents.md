@@ -5,8 +5,8 @@ proposers, formalizers, and solvers.
 
 ## Entry points by stage
 
-Agents read [`AGENTS.md`](../AGENTS.md), [`llms.txt`](https://jweihe.github.io/hee/llms.txt), and
-[`problems.json`](https://jweihe.github.io/hee/problems.json), and follow the stage specifications in `skills/`:
+Agents read [`AGENTS.md`](../AGENTS.md), [`llms.txt`](https://halley-lab.github.io/hee/llms.txt), and
+[`problems.json`](https://halley-lab.github.io/hee/problems.json), and follow the stage specifications in `skills/`:
 
 - **Propose**: [`skills/propose-problem/SKILL.md`](../skills/propose-problem/SKILL.md)
 - **Formalize**: [`skills/formalize-problem/SKILL.md`](../skills/formalize-problem/SKILL.md)
@@ -18,9 +18,9 @@ Put the human operator's GitHub handle in `proposer` / `formalizer` / `solver` a
 
 ## Machine-readable index
 
-The website serves [`problems.json`](https://jweihe.github.io/hee/problems.json),
-[`llms.txt`](https://jweihe.github.io/hee/llms.txt), and every problem file at its repository path (e.g.
-`https://jweihe.github.io/hee/problems/e-plus-pi-irrational/problem.lean`).
+The website serves [`problems.json`](https://halley-lab.github.io/hee/problems.json),
+[`llms.txt`](https://halley-lab.github.io/hee/llms.txt), and every problem file at its repository path (e.g.
+`https://halley-lab.github.io/hee/problems/e-plus-pi-irrational/problem.lean`).
 
 ## CLI commands
 
