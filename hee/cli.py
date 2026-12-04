@@ -18,6 +18,7 @@ from hee.formats import (
     BASELINE_FILE,
     CLOSER_FILES,
     README_FILE,
+    SOLUTION_FILE,
     TASK_FILE,
     fingerprint_record,
     load_record,
@@ -285,7 +286,7 @@ def cmd_formalize(args: argparse.Namespace) -> int:
     return 0
 
 
-def _check_all(root: Path) -> int:
+def _check_all(root: Path, run_bench: bool = False) -> int:
     failures = closers = 0
     seen_fp: Dict[str, str] = {}
     seen_source: Dict[str, str] = {}
@@ -319,7 +320,7 @@ def _check_all(root: Path) -> int:
                 elif "baseline_score" in rep:
                     status += f" (baseline {rep['baseline_score']:g})"
             for closer in found:
-                info = read_closer(rec, closer)
+                info = read_closer(rec, closer, run_bench=(run_bench or closer.name != SOLUTION_FILE))
                 status += f", {info['outcome']} by {info['solver']}"
                 closers += 1
             print(f"[PASS] {rec.id:<{idw}} {rec.area:<11} {status}")
@@ -342,7 +343,7 @@ def _check_all(root: Path) -> int:
 def cmd_check(args: argparse.Namespace) -> int:
     root = _find_repo_root()
     if not args.problem:
-        return _check_all(root)
+        return _check_all(root, run_bench=args.bench)
     pdir = _resolve_dir(root, args.problem)
     rec = load_record(pdir)
     if args.candidate:
@@ -637,8 +638,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p = sub.add_parser("check", help="Validate everything, one problem folder, or a candidate closing file")
     p.add_argument("problem", nargs="?")
-    p.add_argument("candidate", nargs="?", help="Candidate JSON (Python) or .lean proof file")
+    p.add_argument("candidate", nargs="?", help="Candidate JSON (Python), solution.py, or .lean proof file")
     p.add_argument("--lean", action="store_true", help="Also run Lean compilation & baseline checks (needs Lean)")
+    p.add_argument("--bench", action="store_true", help="Re-run runtime benchmarks on already-closed optimization solutions")
     p.set_defaults(func=cmd_check)
 
     p = sub.add_parser("review", help="Referee the problem changes of a pull request")

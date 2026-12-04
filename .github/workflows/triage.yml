@@ -1,12 +1,10 @@
 name: Triage
 
-# Trusted code from main only; never executes untrusted PR code.
-# 1. Labels incoming PRs on pull_request_target.
-# 2. Auto-merges drafts, Lean problems and solutions once Referee (+ Lean) succeed; executable problem code waits for a maintainer.
+# Trusted code from main only; never executes problem or PR code.
+# 1. Labels incoming PRs and auto-merges drafts, Lean problems and solutions once Referee (+ Lean) finish on workflow_run.
+# 2. Executable problem code, classic problems, restatements and framework changes get labeled and wait for a maintainer.
 # 3. Supports optional on-demand AI review via workflow_dispatch.
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
   workflow_run:
     workflows: ["Referee", "Lean"]
     types: [completed]
@@ -24,36 +22,12 @@ permissions:
   actions: write
 
 concurrency:
-  group: triage-${{ github.event.pull_request.number || github.event.workflow_run.head_sha || inputs.pr }}
+  group: triage-${{ github.event.workflow_run.head_sha || github.event.inputs.pr }}
   cancel-in-progress: false
 
 jobs:
-  label:
-    if: github.event_name == 'pull_request_target' && !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - run: pip install -e .
-      - name: Label and check readiness
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          python -m hee.triage triage --pr "$PR" | tee triage.json
-          if grep -q '"merged": true' triage.json; then gh workflow run pages.yml --ref main; fi
-
-  automerge:
-    if: >-
-      github.event_name == 'workflow_run' &&
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.conclusion == 'success'
+  triage:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -66,7 +40,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e .
-      - name: Auto-merge if all required checks passed
+      - name: Label and auto-merge if all required checks passed
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
