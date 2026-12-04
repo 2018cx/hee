@@ -177,7 +177,7 @@ def _classify_pr_files(
 
     for f in files:
         path, status = f["filename"], f["status"]
-        if path.endswith(".lean"):
+        if path.endswith(".lean") or path.startswith("lean/") or path == "hee/lean.py":
             needs_lean = True
         if not path.startswith("problems/"):
             labels.add("framework")
@@ -301,13 +301,30 @@ def _request_manual_reviewers(repo: str, pr: Dict[str, Any], roster: List[str]) 
     return selected
 
 
-def triage(repo_root: Path, repo: str, number: int, ai_review: bool = False) -> Dict[str, Any]:
+def _approved_by_two(pr: Dict[str, Any], reviews: List[Dict[str, Any]], maintainers: List[str]) -> bool:
+    allowed = {name.lstrip("@").lower() for name in maintainers} - {pr["user"]["login"].lower()}
+    decisions = {}
+    for review in sorted(reviews, key=lambda r: r["id"]):
+        login = (review.get("user") or {}).get("login", "").lower()
+        state = review["state"]
+        if login in allowed and state in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}:
+            decisions[login] = (state, review.get("commit_id"))
+    return (not any(state == "CHANGES_REQUESTED" for state, _ in decisions.values())
+            and sum(item == ("APPROVED", pr["head"]["sha"]) for item in decisions.values()) >= 2)
+
+
+def triage(repo_root: Path, repo: str, number: int, ai_review: bool = False, publish_gate: bool = False) -> Dict[str, Any]:
     pr = gh_json(f"repos/{repo}/pulls/{number}")
-    if pr.get("state") != "open" or pr.get("draft"):
+    if pr.get("state") != "open" or pr.get("draft") or pr["base"]["ref"] != "main":
         return {"pr": number, "merged": False, "skipped": True}
     author, sha = pr["user"]["login"], pr["head"]["sha"]
-    files = gh_json(f"repos/{repo}/pulls/{number}/files?per_page=100")
-    labels, eligible, needs_lean = _classify_pr_files(repo_root, repo, sha, files, author=author)
+    pages = json.loads(gh("api", "--paginate", "--slurp", f"repos/{repo}/pulls/{number}/files?per_page=100"))
+    files = [entry for page in pages for entry in page]
+    complete = len(files) == len({f["filename"] for f in files}) == pr["changed_files"]
+    if complete:
+        labels, eligible, needs_lean = _classify_pr_files(repo_root, repo, sha, files, author=author)
+    else:
+        labels, eligible, needs_lean = {"needs-review"}, False, False
     _apply_labels(repo, number, labels)
 
     result: Dict[str, Any] = {
@@ -315,11 +332,27 @@ def triage(repo_root: Path, repo: str, number: int, ai_review: bool = False) -> 
         "labels": sorted(labels), "merged": False,
     }
 
+    if not complete:
+        result["reason"] = "GitHub returned an incomplete file list; manual inspection required."
+
     roster = os.environ.get("HEE_PR_REVIEWERS", "").split()
     if not eligible and roster:
         result["requested_reviewers"] = _request_manual_reviewers(repo, pr, roster)
 
-    if eligible and _checks_passed(repo, sha, needs_lean):
+    checks_ok = _checks_passed(repo, sha, needs_lean) if complete else False
+    if publish_gate:
+        admitted = eligible and checks_ok
+        reason = "Machine checks passed" if admitted else "Waiting for machine checks"
+        if not complete:
+            reason = "Incomplete GitHub file list"
+        elif not eligible and checks_ok:
+            review_pages = json.loads(gh("api", "--paginate", "--slurp", f"repos/{repo}/pulls/{number}/reviews?per_page=100"))
+            reviews = [review for page in review_pages for review in page]
+            admitted = _approved_by_two(pr, reviews, load_config(repo_root)["maintainers"])
+            reason = "Two maintainers approved this revision" if admitted else "Two maintainer approvals required on this revision"
+        gh("api", "-X", "POST", f"repos/{repo}/statuses/{sha}", "-f", "context=HEE admission",
+           "-f", "state=" + ("success" if admitted else "pending"), "-f", f"description={reason}")
+    if eligible and checks_ok and not ai_review:
         try:
             gh(
                 "pr", "merge", str(number),
@@ -329,13 +362,16 @@ def triage(repo_root: Path, repo: str, number: int, ai_review: bool = False) -> 
                 "--match-head-commit", sha,
             )
         except subprocess.CalledProcessError:
-            result["head_changed"] = True
-            return result
+            current = gh_json(f"repos/{repo}/pulls/{number}")
+            if current["head"]["sha"] != sha or current["state"] != "open":
+                result["skipped"] = "pull request changed during merge"
+                return result
+            raise
         result["merged"] = True
         gh("pr", "comment", str(number), "--repo", repo, "--body", MARKER + "\n✅ Passed automated checks and merged.")
         return result
 
-    if ai_review:
+    if ai_review and complete:
         from hee.llm_review import level_disputed, render, review_text
 
         cfg = load_config(repo_root)
@@ -375,21 +411,22 @@ def main() -> int:
     parser.add_argument("--sha", default="", help="Head commit SHA from workflow_run")
     parser.add_argument("--ai-review", action="store_true")
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
+    parser.add_argument("--publish-gate", action="store_true")
     args = parser.parse_args()
 
     pr_num = args.pr
     if not pr_num and args.sha:
         pulls = gh_json(f"repos/{args.repo}/commits/{args.sha}/pulls")
-        open_prs = [p["number"] for p in pulls if p.get("state") == "open"]
+        open_prs = [p["number"] for p in pulls if p.get("state") == "open" and p.get("head", {}).get("sha") == args.sha and p["base"]["ref"] == "main"]
         if not open_prs:
             all_open = gh_json(f"repos/{args.repo}/pulls?state=open&per_page=100")
-            open_prs = [p["number"] for p in all_open if (p.get("head") or {}).get("sha") == args.sha]
+            open_prs = [p["number"] for p in all_open if (p.get("head") or {}).get("sha") == args.sha and p["base"]["ref"] == "main"]
         if not open_prs:
             print(json.dumps({"merged": False, "skipped": "no open PR for sha"}))
             return 0
         pr_num = open_prs[0]
 
-    print(json.dumps(triage(Path.cwd(), args.repo, pr_num, ai_review=args.ai_review), indent=2, ensure_ascii=False))
+    print(json.dumps(triage(Path.cwd(), args.repo, pr_num, ai_review=args.ai_review, publish_gate=args.publish_gate), indent=2, ensure_ascii=False))
     return 0
 
 

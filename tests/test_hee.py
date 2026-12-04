@@ -1076,6 +1076,38 @@ class ReviewAndTriageTests(unittest.TestCase):
             self.assertTrue(_checks_passed("o/r", "sha", needs_lean=False))
             self.assertFalse(_checks_passed("o/r", "sha", needs_lean=True))
 
+    def test_paginated_manual_review(self) -> None:
+        from hee.triage import triage
+
+        files = [{"filename": f"notes/{i}", "status": "added"} for i in range(100)]
+        second = [{"filename": "problems/test/example.lean", "status": "added"}]
+        pr = {"base": {"ref": "main"}, "state": "open", "head": {"sha": "abc"}, "user": {"login": "alice"}, "changed_files": 101}
+        for pages, complete in [([files, second], True), ([files[:1]], False), ([files, files[:1]], False)]:
+            with self.subTest(complete=complete), mock.patch.dict(os.environ, {"HEE_PR_REVIEWERS": ""}), \
+                    mock.patch("hee.triage.gh_json", return_value=pr), \
+                    mock.patch("hee.triage.gh", return_value=json.dumps(pages)) as api, \
+                    mock.patch("hee.triage._apply_labels"):
+                result = triage(self.repo.root, "o/r", 7)
+                self.assertFalse(result["eligible"])
+                self.assertEqual(result["needs_lean"], complete)
+                self.assertIn("needs-review", result["labels"])
+                self.assertIn("--paginate", api.call_args.args)
+
+    def test_approval_gate_counts_current_independent_reviews(self) -> None:
+        from hee.triage import _approved_by_two
+        pr = {"user": {"login": "author"}, "head": {"sha": "head"}}
+        roster = ["@author", "@alice", "@bob", "@carol"]
+        def check(*entries):
+            reviews = [dict(id=i, user={"login": name}, state=state, commit_id=sha)
+                       for i, (name, state, sha) in enumerate(entries)]
+            return _approved_by_two(pr, reviews, roster)
+        a, b = ("Alice", "APPROVED", "head"), ("bob", "APPROVED", "head")
+        self.assertTrue(check(a, b, ("bob", "COMMENTED", "head")))
+        self.assertFalse(check(a, a, ("author", "APPROVED", "head"), ("other", "APPROVED", "head")))
+        self.assertFalse(check(a, ("bob", "APPROVED", "old")))
+        self.assertFalse(check(a, b, ("bob", "DISMISSED", "head")))
+        self.assertFalse(check(a, b, ("carol", "CHANGES_REQUESTED", "head")))
+
     def test_manual_review_requests(self) -> None:
         roster = ["Owner", "Alice", "Bob"]
         members = "Owner\nAlice\nBob"
@@ -1715,7 +1747,7 @@ class HardeningTests(unittest.TestCase):
             self.assertIn("solution", labels)
 
             # `triage()` must pass `--match-head-commit <sha>` to `gh pr merge` and abort cleanly if head changed.
-            pr_obj = {"state": "open", "draft": False, "user": {"login": "dave"}, "head": {"sha": "abc1234"}}
+            pr_obj = {"base": {"ref": "main"}, "changed_files": 1, "state": "open", "draft": False, "user": {"login": "dave"}, "head": {"sha": "abc1234"}}
             files_obj = [{"filename": "problems/new-draft/README.md", "status": "added"}]
             runs_obj = {"check_runs": [{"id": 1, "name": "referee", "status": "completed", "conclusion": "success"}]}
 
@@ -1730,7 +1762,7 @@ class HardeningTests(unittest.TestCase):
 
             def fake_gh(*args: str, input_text: str = "") -> str:
                 calls.append(args)
-                return ""
+                return json.dumps([files_obj]) if "--slurp" in args else ""
 
             with mock.patch("hee.triage.gh_json", side_effect=fake_gh_json), \
                     mock.patch("hee.triage._fetch", return_value=DRAFT_README.replace("@dave", "@dave")), \
@@ -1745,14 +1777,17 @@ class HardeningTests(unittest.TestCase):
             def fake_gh_race(*args: str, input_text: str = "") -> str:
                 if args[:2] == ("pr", "merge"):
                     raise subprocess.CalledProcessError(1, ["gh", *args])
-                return ""
+                return fake_gh(*args)
 
             with mock.patch("hee.triage.gh_json", side_effect=fake_gh_json), \
                     mock.patch("hee.triage._fetch", return_value=DRAFT_README), \
                     mock.patch("hee.triage.gh", side_effect=fake_gh_race):
-                race_res = run_triage(repo.root, "o/r", 7)
-            self.assertFalse(race_res["merged"])
-            self.assertTrue(race_res.get("head_changed"))
+                with self.assertRaises(subprocess.CalledProcessError):
+                    run_triage(repo.root, "o/r", 7)
+                updated = dict(pr_obj, head={"sha": "new"})
+                with mock.patch("hee.triage.gh_json", side_effect=[pr_obj, runs_obj, updated]):
+                    self.assertIn("skipped", run_triage(repo.root, "o/r", 7))
+
 
     def test_fast_solve_floor_and_subsidy_cap(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
