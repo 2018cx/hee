@@ -1,1 +1,5 @@
 * @jweihe @Cbphcr @Estrellajer
+
+# Problem-only PRs go through HEE triage. It requests reviewers only for
+# changes that need human handling; CI and approval requirements are unchanged.
+/problems/
