@@ -21,7 +21,9 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+import time
 from typing import Any, Dict, List, Set, Tuple
 
 from hee.arena import parse_steps, score_hours
@@ -278,6 +280,9 @@ def _apply_labels(repo: str, number: int, labels: Set[str]) -> None:
 def _request_manual_reviewers(repo: str, pr: Dict[str, Any], roster: List[str]) -> List[str]:
     """Request up to two people, preferring the first name and rotating peers by PR number."""
     primary, *peers = dict.fromkeys(login.lower() for login in roster)
+    author = pr["user"]["login"].lower()
+    if author == primary:
+        return []
     number = pr["number"]
     offset = number % len(peers) if peers else 0
     order = [primary, *peers[offset:], *peers[:offset]]
@@ -286,7 +291,6 @@ def _request_manual_reviewers(repo: str, pr: Dict[str, Any], roster: List[str]) 
     reviewed = gh("api", "--paginate", f"{endpoint}/reviews?per_page=100", "--jq",
                   '.[] | select(.state != "PENDING") | .user.login // empty')
     involved.update(set(reviewed.lower().split()) & set(order))
-    author = pr["user"]["login"].lower()
     involved.discard(author)
     slots = 2 - len(involved)
     if slots <= 0:
@@ -301,16 +305,49 @@ def _request_manual_reviewers(repo: str, pr: Dict[str, Any], roster: List[str]) 
     return selected
 
 
-def _approved_by_two(pr: Dict[str, Any], reviews: List[Dict[str, Any]], maintainers: List[str]) -> bool:
-    allowed = {name.lstrip("@").lower() for name in maintainers} - {pr["user"]["login"].lower()}
+def _approved_for_manual(pr: Dict[str, Any], reviews: List[Dict[str, Any]], maintainers: List[str]) -> bool:
+    ordered = [name.lstrip("@").lower() for name in maintainers if name.strip()]
+    author = pr["user"]["login"].lower()
+    allowed = set(ordered) - {author}
     decisions = {}
     for review in sorted(reviews, key=lambda r: r["id"]):
         login = (review.get("user") or {}).get("login", "").lower()
         state = review["state"]
         if login in allowed and state in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}:
             decisions[login] = (state, review.get("commit_id"))
-    return (not any(state == "CHANGES_REQUESTED" for state, _ in decisions.values())
-            and sum(item == ("APPROVED", pr["head"]["sha"]) for item in decisions.values()) >= 2)
+    if any(state == "CHANGES_REQUESTED" for state, _ in decisions.values()):
+        return False
+    if ordered and author == ordered[0]:
+        return True
+    return sum(item == ("APPROVED", pr["head"]["sha"]) for item in decisions.values()) >= 1
+
+
+def _merge_with_retry(
+    repo: str, number: int, sha: str, delays: Tuple[float, ...] = (2.0, 4.0, 8.0)
+) -> bool:
+    """Squash-merge an admitted PR, retrying briefly while GitHub indexes the status check."""
+    for attempt in range(len(delays) + 1):
+        try:
+            gh(
+                "pr", "merge", str(number),
+                "--repo", repo,
+                "--squash",
+                "--delete-branch=false",
+                "--match-head-commit", sha,
+            )
+            return True
+        except subprocess.CalledProcessError as exc:
+            current = gh_json(f"repos/{repo}/pulls/{number}")
+            if current["head"]["sha"] != sha or current["state"] != "open":
+                return False
+            if attempt < len(delays):
+                time.sleep(delays[attempt])
+                continue
+            detail = (exc.stderr or exc.stdout or "").strip()
+            if detail:
+                print(f"gh pr merge #{number} failed: {detail}", file=sys.stderr)
+            raise
+    return False
 
 
 def triage(repo_root: Path, repo: str, number: int, ai_review: bool = False, publish_gate: bool = False) -> Dict[str, Any]:
@@ -348,25 +385,19 @@ def triage(repo_root: Path, repo: str, number: int, ai_review: bool = False, pub
         elif not eligible and checks_ok:
             review_pages = json.loads(gh("api", "--paginate", "--slurp", f"repos/{repo}/pulls/{number}/reviews?per_page=100"))
             reviews = [review for page in review_pages for review in page]
-            admitted = _approved_by_two(pr, reviews, load_config(repo_root)["maintainers"])
-            reason = "Two maintainers approved this revision" if admitted else "Two maintainer approvals required on this revision"
+            maintainers = load_config(repo_root)["maintainers"]
+            admitted = _approved_for_manual(pr, reviews, maintainers)
+            is_primary = bool(maintainers) and author.lower() == maintainers[0].lstrip("@").lower()
+            if is_primary:
+                reason = "Owner PR passed machine checks" if admitted else "Changes requested on this revision"
+            else:
+                reason = "Maintainer approved this revision" if admitted else "One maintainer approval required on this revision"
         gh("api", "-X", "POST", f"repos/{repo}/statuses/{sha}", "-f", "context=HEE admission",
            "-f", "state=" + ("success" if admitted else "pending"), "-f", f"description={reason}")
     if eligible and checks_ok and not ai_review:
-        try:
-            gh(
-                "pr", "merge", str(number),
-                "--repo", repo,
-                "--squash",
-                "--delete-branch=false",
-                "--match-head-commit", sha,
-            )
-        except subprocess.CalledProcessError:
-            current = gh_json(f"repos/{repo}/pulls/{number}")
-            if current["head"]["sha"] != sha or current["state"] != "open":
-                result["skipped"] = "pull request changed during merge"
-                return result
-            raise
+        if not _merge_with_retry(repo, number, sha):
+            result["skipped"] = "pull request changed during merge"
+            return result
         result["merged"] = True
         gh("pr", "comment", str(number), "--repo", repo, "--body", MARKER + "\n✅ Passed automated checks and merged.")
         return result
