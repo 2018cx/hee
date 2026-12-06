@@ -592,7 +592,11 @@ class RepositoryTests(unittest.TestCase):
 
     def test_docs_pages_generated_and_synced(self) -> None:
         with tempfile.TemporaryDirectory() as out:
-            build_static_site(REPO_ROOT, Path(out), as_of="2026-12-02T00:00:00Z")
+            index = build_static_site(REPO_ROOT, Path(out), as_of="2026-12-02T00:00:00Z")
+            home = index.read_text(encoding="utf-8")
+            self.assertIn('id="boardview"', home)
+            self.assertIn('BOARD_VIEWS = [["split", "Split"], ["overall", "Overall"]]', home)
+            self.assertIn("combinedRanking(setters, solvers)", home)
             for page in ("index.html", "scoring.html", "review.html", "agents.html", "evaluation.html"):
                 doc_file = Path(out) / "docs" / page
                 self.assertTrue(doc_file.is_file(), page)
