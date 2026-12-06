@@ -293,24 +293,17 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   .standings-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin-bottom: 16px; }
   .standings-head h2 { font-size: clamp(30px, 3vw, 40px); }
   .standings-head .section-desc { margin-top: 4px; }
-  #boardtabs { background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 3px; flex: none; }
-  #boardtabs .tab.active { color: var(--bg); background: var(--text); }
-  .board-overall { margin-bottom: 18px; }
-  .overall-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  .overall-table th, .overall-table td { padding: 8px 14px; border-bottom: 1px solid var(--border); text-align: right; }
-  .overall-table th { font-size: 12px; color: var(--subtle); }
-  .overall-table th:first-child, .overall-table td:first-child { width: auto; text-align: left; }
-  .overall-table th:not(:first-child) { width: 17%; }
-  .overall-table th:last-child, .overall-table td:last-child { font-weight: 700; color: var(--text); background: var(--chip); }
-  .overall-table .rank-name { display: inline; margin-left: 8px; }
-  @media (max-width: 480px) {
-    .overall-table th, .overall-table td { padding: 7px 8px; }
-    .overall-table th { font-size: 10px; letter-spacing: 0; }
-    .overall-table .rank-name { font-size: 12px; margin-left: 4px; }
-  }
+  .standings-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pill-tabs { background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 3px; flex: none; }
+  .pill-tabs .tab.active { color: var(--bg); background: var(--text); }
+  .board-overall { --ink: #25282c; --signal: #edeae2; --bar: var(--sage); }
+  .overall-cols { display: grid; grid-template-columns: 2.3ch minmax(0,1fr) 7ch 7ch 7ch 8px; align-items: center; gap: 12px; padding: 8px 18px; border-bottom: 1px solid var(--border); background: var(--surface); font-size: 11.5px; font-weight: 600; color: var(--subtle); }
+  .overall-cols span:nth-child(n+3) { text-align: right; }
   .boards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
   .rank-row + .rank-row { border-top: 1px solid var(--border); }
   .rank-row summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 2.3ch minmax(0,1fr) auto 8px; align-items: center; gap: 12px; padding: 11px 18px; }
+  .rank-row.overall-row summary { grid-template-columns: 2.3ch minmax(0,1fr) 7ch 7ch 7ch 8px; }
+  .overall-part { text-align: right; font: 500 14px/1.2 var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
   .rank-row summary::-webkit-details-marker { display: none; }
   .rank-row.leading summary { background: color-mix(in srgb, var(--bar) 9%, var(--card)); }
   .rank-row.leading .rank-name { font-size: 16px; }
@@ -323,7 +316,7 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   .rank-name { display: block; font: 600 14px/1.35 var(--mono); overflow-wrap: anywhere; }
   .rank-meta { display: block; font-size: 12px; color: var(--subtle); }
   .rank-score { min-width: 5ch; text-align: right; font: 600 19px/1.2 var(--sans); font-variant-numeric: tabular-nums; }
-  .rank-track { display: block; margin-top: 4px; height: 3px; background: var(--chip); }
+  .rank-track { display: flex; margin-top: 4px; height: 3px; background: var(--chip); border-radius: 1.5px; overflow: hidden; }
   .rank-track i { display: block; height: 100%; background: var(--bar); }
   .rank-records { padding: 2px 18px 14px 47px; overflow-wrap: anywhere; }
   .rank-records ul { list-style: none; }
@@ -337,6 +330,9 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
     .standings-head { flex-direction: column; align-items: flex-start; gap: 12px; }
     .boards { grid-template-columns: 1fr; }
     .rank-row summary { padding: 10px 12px; gap: 8px; }
+    .overall-cols { grid-template-columns: 2.3ch minmax(0,1fr) 5.4ch 5.4ch 5.8ch 8px; padding: 7px 12px; gap: 8px; font-size: 11px; }
+    .rank-row.overall-row summary { grid-template-columns: 2.3ch minmax(0,1fr) 5.4ch 5.4ch 5.8ch 8px; }
+    .overall-part { font-size: 13px; }
     .tabs { flex-wrap: wrap; }
   }
 
@@ -415,7 +411,10 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
         <h2 id="board-title">Leaderboard</h2>
         <p class="section-desc">Explore the contributions behind each score.</p>
       </div>
-      <div class="tabs" id="boardtabs" role="group" aria-label="Rank by"></div>
+      <div class="standings-controls">
+        <div class="tabs pill-tabs" id="boardview" role="group" aria-label="Leaderboard view"></div>
+        <div class="tabs pill-tabs" id="boardtabs" role="group" aria-label="Rank by"></div>
+      </div>
     </div>
     <div id="board-view"></div>
     <p class="board-note"><span id="board-note"></span> <a class="link" href="docs/scoring.html">Scoring rules →</a></p>
@@ -565,10 +564,11 @@ const PAGE = 30;
 const TABS = [["open", "Open"], ["draft", "Drafts"], ["closed", "Closed"], ["archive", "Archive"]];
 const TAGS = [["all", "All"], ["benchmark", "Benchmark"], ["candidate", "Candidates"], ["classic", "Classic"]];
 const BOARD_PREVIEW = 10;
+const BOARD_VIEWS = [["split", "Split"], ["overall", "Overall"]];
 const BOARDS = [["models", "AI models"], ["harnesses", "Harnesses"], ["people", "People"]];
 const FORMATS = { python: "Python", optimize: "Optimize", lean: "Lean", draft: "Draft" };
 const NARROW = window.matchMedia("(max-width: 760px)");
-const state = { tab: "open", tag: "all", q: "", domain: "all", sort: "points", limit: PAGE, expanded: null, board: "models", more: {} };
+const state = { tab: "open", tag: "all", q: "", domain: "all", sort: "points", limit: PAGE, expanded: null, board: "models", boardMode: "split", more: {} };
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -976,23 +976,42 @@ function rankStats(r, solving) {
   return parts.filter(Boolean).join(" · ");
 }
 
-function rankRecords(r, solving) {
+function problemRecords(handle, solving) {
   const matches = (p, role) => {
-    if (state.board === "people") return (p[role] || "").toLowerCase() === r.handle.toLowerCase();
-    return (p[role + "_" + state.board] || []).some((name) => mKey(name) === mKey(r.handle));
+    if (state.board === "people") return (p[role] || "").toLowerCase() === handle.toLowerCase();
+    return (p[role + "_" + state.board] || []).some((name) => mKey(name) === mKey(handle));
   };
-  const records = DATA.problems.filter((p) => {
+  return DATA.problems.filter((p) => {
     if (p.historical || p.void || isDraft(p)) return false;
     if (solving) return p.closing_path && matches(p, "solver") && (!p.self_closed || state.board === "people");
     return !classic(p) && (matches(p, "proposer") || (shared(p) && matches(p, "formalizer")));
   });
-  const links = records.map((p) => `<li><a class="link" href="#${esc(p.id)}">${esc(p.title.replace(/`/g, ""))}</a><span class="sub">${esc(p.status)}</span></li>`).join("");
+}
+
+const recordLinks = (records) => records.map((p) => `<li><a class="link" href="#${esc(p.id)}">${esc(p.title.replace(/`/g, ""))}</a><span class="sub">${esc(p.status)}</span></li>`).join("");
+const challengerLinks = (byProblem) => Object.entries(byProblem || {}).map(([id, count]) =>
+  `<li><a class="link" href="#${esc(id)}">${esc(id)}</a><span>${fileLink("challenges/" + id + ".json", plural(count, "round"))}</span></li>`).join("");
+
+function rankRecords(r, solving) {
+  const links = recordLinks(problemRecords(r.handle, solving));
   const list = links ? `<ul class="record-list">${links}</ul>` : "";
   const profile = state.board === "people" ? `<div class="sub">${ghLink(r.handle)}${r.agents.length ? " · " + esc(r.agents.join(", ")) : ""}</div>` : "";
-  const logs = Object.entries(r.rounds_by_problem || {}).map(([id, count]) =>
-    `<li><a class="link" href="#${esc(id)}">${esc(id)}</a><span>${fileLink("challenges/" + id + ".json", plural(count, "round"))}</span></li>`).join("");
+  const logs = challengerLinks(r.rounds_by_problem);
   const rounds = logs ? `<div class="sub">Challenger records</div><ul class="record-list">${logs}</ul>` : "";
   return `<div class="rank-records">${list}${rounds}${profile}</div>`;
+}
+
+function overallRecords(r) {
+  const setLinks = recordLinks(problemRecords(r.handle, false));
+  const solLinks = recordLinks(problemRecords(r.handle, true));
+  const logs = challengerLinks(r.solvingRow && r.solvingRow.rounds_by_problem);
+  const agents = [...new Set([...(r.settingRow?.agents || []), ...(r.solvingRow?.agents || [])])];
+  const profile = state.board === "people" ? `<div class="sub">${ghLink(r.handle)}${agents.length ? " · " + esc(agents.join(", ")) : ""}</div>` : "";
+  return `<div class="rank-records">`
+    + (setLinks ? `<div class="sub">Proposing &amp; formalizing</div><ul class="record-list">${setLinks}</ul>` : "")
+    + (solLinks ? `<div class="sub">Solving</div><ul class="record-list">${solLinks}</ul>` : "")
+    + (logs ? `<div class="sub">Challenger records</div><ul class="record-list">${logs}</ul>` : "")
+    + `${profile}</div>`;
 }
 
 function ranking(rows, solving) {
@@ -1025,35 +1044,45 @@ function combinedRanking(setters, solvers) {
   const key = (h) => state.board === "people" ? h.toLowerCase() : (mKey(h) || h.toLowerCase());
   const contribute = (rows, side) => rows.forEach((row) => {
     const id = key(row.handle);
-    if (!byHandle.has(id)) byHandle.set(id, { handle: row.handle, setting: 0, solving: 0 });
-    byHandle.get(id)[side] += row.points;
+    if (!byHandle.has(id)) byHandle.set(id, { handle: row.handle, setting: 0, solving: 0, settingRow: null, solvingRow: null });
+    const entry = byHandle.get(id);
+    entry[side] += row.points;
+    entry[side + "Row"] = row;
   });
   contribute(setters, "setting");
   contribute(solvers, "solving");
   const rows = Array.from(byHandle.values(), (r) => ({ ...r, points: r.setting + r.solving }))
     .sort((a, b) => b.points - a.points || key(a.handle).localeCompare(key(b.handle)));
   const sum = rows.reduce((n, r) => n + r.points, 0);
+  const peak = rows.length ? rows[0].points : 0;
   const view = state.board + "-overall";
   const shown = state.more[view] ? rows : rows.slice(0, BOARD_PREVIEW);
   let rank = 1;
   const entries = shown.map((r, i) => {
     if (i && fmt(r.points) !== fmt(rows[i - 1].points)) rank = i + 1;
     const name = state.board === "harnesses" ? REG_HARNESSES[r.handle]?.label || r.handle : r.handle;
-    const who = state.board === "people" && r.handle.startsWith("@") ? ghLink(r.handle) : esc(name);
-    return `<tr><td><span class="rank-number" aria-label="Rank ${rank}">${String(rank).padStart(2, "0")}</span> <span class="rank-name">${who}</span></td>
-      <td>${fmt(r.setting)}</td><td>${fmt(r.solving)}</td><td>${fmt(r.points)}</td></tr>`;
+    const meta = [r.settingRow && rankStats(r.settingRow, false), r.solvingRow && rankStats(r.solvingRow, true)].filter(Boolean).join(" · ");
+    const setW = peak > 0 ? 100 * r.setting / peak : 0;
+    const solW = peak > 0 ? 100 * r.solving / peak : 0;
+    return `<details class="rank-row overall-row${rank === 1 && peak > 0 ? " leading" : ""}"><summary>
+      <span class="rank-number" aria-label="Rank ${rank}">${String(rank).padStart(2, "0")}</span>
+      <span><span class="rank-name">${esc(name)}</span><span class="rank-meta">${esc(meta)}</span></span>
+      <span class="overall-part" aria-label="${fmt(r.setting)} setting points">${fmt(r.setting)}</span>
+      <span class="overall-part" aria-label="${fmt(r.solving)} solving points">${fmt(r.solving)}</span>
+      <span class="rank-score" aria-label="${fmt(r.points)} total points">${fmt(r.points)}<span class="rank-track" aria-hidden="true"><i style="width:${setW}%;background:var(--sage)"></i><i style="width:${solW}%;background:var(--violet)"></i></span></span>
+    </summary>${overallRecords(r)}</details>`;
   }).join("");
   const more = rows.length > BOARD_PREVIEW ? `<div class="more"><button data-more="${view}" aria-expanded="${Boolean(state.more[view])}">${state.more[view] ? `Show top ${BOARD_PREVIEW}` : `Show all ${rows.length}`}</button></div>` : "";
-  const table = `<table class="overall-table" aria-label="Scores by contributor">
-    <thead><tr><th scope="col">Contributor</th><th scope="col">Setting</th><th scope="col">Solving</th><th scope="col">Total</th></tr></thead>
-    <tbody>${entries}</tbody></table>`;
+  const head = `<div class="overall-cols" aria-hidden="true"><span>#</span><span>Contributor</span><span>Setting</span><span>Solving</span><span>Total</span><span></span></div>`;
   return `<section class="panel board board-overall" aria-label="Overall ranking">
     <header class="panel-header"><div><h3>Overall</h3><p>Setting (proposing and formalizing) + solving</p></div>
     <div class="panel-value">${fmt(sum)}<small>combined pts</small></div></header>
-    ${entries ? table : '<div class="empty">No contribution records yet.</div>'}${more}</section>`;
+    ${entries ? head + entries : '<div class="empty">No contribution records yet.</div>'}${more}</section>`;
 }
 
 function renderBoards() {
+  $("boardview").innerHTML = BOARD_VIEWS.map(([k, label]) =>
+    `<button class="tab ${state.boardMode === k ? "active" : ""}" aria-pressed="${state.boardMode === k}" data-board-mode="${k}">${label}</button>`).join("");
   $("boardtabs").innerHTML = BOARDS.map(([k, label]) =>
     `<button class="tab ${state.board === k ? "active" : ""}" aria-pressed="${state.board === k}" data-board="${k}">${label}</button>`).join("");
   const o = liveBoards();
@@ -1063,7 +1092,9 @@ function renderBoards() {
     people: [o.proposers, o.solvers],
   };
   const [setters, solvers] = groups[state.board];
-  $("board-view").innerHTML = `${combinedRanking(setters, solvers)}<div class="boards">${ranking(setters, false)}${ranking(solvers, true)}</div>`;
+  $("board-view").innerHTML = state.boardMode === "overall"
+    ? combinedRanking(setters, solvers)
+    : `<div class="boards">${ranking(setters, false)}${ranking(solvers, true)}</div>`;
   const split = (side) => `${fmt(side.human)} human-only · ${fmt(side.ai)} AI-assisted`;
   $("board-note").textContent = {
     models: "Model scores include contributions with a disclosed model.",
@@ -1133,6 +1164,13 @@ document.addEventListener("click", (e) => {
   const tag = e.target.closest("[data-tag]");
   if (tag) { Object.assign(state, { tag: tag.dataset.tag, limit: PAGE, expanded: null }); renderProblems(); return; }
   if (e.target.id === "more") { state.limit += PAGE; renderProblems(); return; }
+  const bm = e.target.closest("[data-board-mode]");
+  if (bm) {
+    state.boardMode = bm.dataset.boardMode;
+    renderBoards();
+    $("boardview").querySelector('[aria-pressed="true"]').focus({preventScroll: true});
+    return;
+  }
   const b = e.target.closest("[data-board]");
   if (b) {
     state.board = b.dataset.board;
