@@ -295,6 +295,19 @@ SITE_TEMPLATE = r"""<!DOCTYPE html>
   .standings-head .section-desc { margin-top: 4px; }
   #boardtabs { background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 3px; flex: none; }
   #boardtabs .tab.active { color: var(--bg); background: var(--text); }
+  .board-overall { margin-bottom: 18px; }
+  .overall-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .overall-table th, .overall-table td { padding: 8px 14px; border-bottom: 1px solid var(--border); text-align: right; }
+  .overall-table th { font-size: 12px; color: var(--subtle); }
+  .overall-table th:first-child, .overall-table td:first-child { width: auto; text-align: left; }
+  .overall-table th:not(:first-child) { width: 17%; }
+  .overall-table th:last-child, .overall-table td:last-child { font-weight: 700; color: var(--text); background: var(--chip); }
+  .overall-table .rank-name { display: inline; margin-left: 8px; }
+  @media (max-width: 480px) {
+    .overall-table th, .overall-table td { padding: 7px 8px; }
+    .overall-table th { font-size: 10px; letter-spacing: 0; }
+    .overall-table .rank-name { font-size: 12px; margin-left: 4px; }
+  }
   .boards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
   .rank-row + .rank-row { border-top: 1px solid var(--border); }
   .rank-row summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 2.3ch minmax(0,1fr) auto 8px; align-items: center; gap: 12px; padding: 11px 18px; }
@@ -1006,6 +1019,39 @@ function ranking(rows, solving) {
     ${entries || `<div class="empty">${solving ? "No solver records yet." : "No proposer or formalizer records yet."} <a class="link" href="#${solving ? "problems" : "contribute"}">${solving ? "Explore problems" : "Propose a problem"} →</a></div>`}${more}</section>`;
 }
 
+function combinedRanking(setters, solvers) {
+  const byHandle = new Map();
+  const key = (h) => state.board === "people" ? h.toLowerCase() : (mKey(h) || h.toLowerCase());
+  const contribute = (rows, side) => rows.forEach((row) => {
+    const id = key(row.handle);
+    if (!byHandle.has(id)) byHandle.set(id, { handle: row.handle, setting: 0, solving: 0 });
+    byHandle.get(id)[side] += row.points;
+  });
+  contribute(setters, "setting");
+  contribute(solvers, "solving");
+  const rows = Array.from(byHandle.values(), (r) => ({ ...r, points: r.setting + r.solving }))
+    .sort((a, b) => b.points - a.points || key(a.handle).localeCompare(key(b.handle)));
+  const sum = rows.reduce((n, r) => n + r.points, 0);
+  const view = state.board + "-overall";
+  const shown = state.more[view] ? rows : rows.slice(0, 3);
+  let rank = 1;
+  const entries = shown.map((r, i) => {
+    if (i && fmt(r.points) !== fmt(rows[i - 1].points)) rank = i + 1;
+    const name = state.board === "harnesses" ? REG_HARNESSES[r.handle]?.label || r.handle : r.handle;
+    const who = state.board === "people" && r.handle.startsWith("@") ? ghLink(r.handle) : esc(name);
+    return `<tr><td><span class="rank-number" aria-label="Rank ${rank}">${String(rank).padStart(2, "0")}</span> <span class="rank-name">${who}</span></td>
+      <td>${fmt(r.setting)}</td><td>${fmt(r.solving)}</td><td>${fmt(r.points)}</td></tr>`;
+  }).join("");
+  const more = rows.length > 3 ? `<div class="more"><button data-more="${view}" aria-expanded="${Boolean(state.more[view])}">${state.more[view] ? "Show top 3" : `Show all ${rows.length}`}</button></div>` : "";
+  const table = `<table class="overall-table" aria-label="Scores by contributor">
+    <thead><tr><th scope="col">Contributor</th><th scope="col">Setting</th><th scope="col">Solving</th><th scope="col">Total</th></tr></thead>
+    <tbody>${entries}</tbody></table>`;
+  return `<section class="panel board board-overall" aria-label="Overall ranking">
+    <header class="panel-header"><div><h3>Overall</h3><p>Setting (proposing and formalizing) + solving</p></div>
+    <div class="panel-value">${fmt(sum)}<small>combined pts</small></div></header>
+    ${entries ? table : '<div class="empty">No contribution records yet.</div>'}${more}</section>`;
+}
+
 function renderBoards() {
   $("boardtabs").innerHTML = BOARDS.map(([k, label]) =>
     `<button class="tab ${state.board === k ? "active" : ""}" aria-pressed="${state.board === k}" data-board="${k}">${label}</button>`).join("");
@@ -1016,7 +1062,7 @@ function renderBoards() {
     people: [o.proposers, o.solvers],
   };
   const [setters, solvers] = groups[state.board];
-  $("board-view").innerHTML = `<div class="boards">${ranking(setters, false)}${ranking(solvers, true)}</div>`;
+  $("board-view").innerHTML = `${combinedRanking(setters, solvers)}<div class="boards">${ranking(setters, false)}${ranking(solvers, true)}</div>`;
   const split = (side) => `${fmt(side.human)} human-only · ${fmt(side.ai)} AI-assisted`;
   $("board-note").textContent = {
     models: "Model scores include contributions with a disclosed model.",
