@@ -564,6 +564,7 @@ const S = DATA.scoring;
 const PAGE = 30;
 const TABS = [["open", "Open"], ["draft", "Drafts"], ["closed", "Closed"], ["archive", "Archive"]];
 const TAGS = [["all", "All"], ["benchmark", "Benchmark"], ["candidate", "Candidates"], ["classic", "Classic"]];
+const BOARD_PREVIEW = 10;
 const BOARDS = [["models", "AI models"], ["harnesses", "Harnesses"], ["people", "People"]];
 const FORMATS = { python: "Python", optimize: "Optimize", lean: "Lean", draft: "Draft" };
 const NARROW = window.matchMedia("(max-width: 760px)");
@@ -998,7 +999,7 @@ function ranking(rows, solving) {
   const title = solving ? "Solvers" : "Proposers &amp; formalizers";
   const rule = solving ? "Points earned by solving problems" : "Points earned by proposing and formalizing problems";
   const key = state.board + (solving ? "-solving" : "-setting");
-  const shown = state.more[key] ? rows : rows.slice(0, 10);
+  const shown = state.more[key] ? rows : rows.slice(0, BOARD_PREVIEW);
   const sum = rows.reduce((n, r) => n + r.points, 0);
   const peak = rows.length ? rows[0].points : 0;
   let rank = 1;
@@ -1012,7 +1013,7 @@ function ranking(rows, solving) {
       <span class="rank-score" aria-label="${fmt(r.points)} points">${fmt(r.points)}<span class="rank-track" aria-hidden="true"><i style="width:${width}%"></i></span></span>
     </summary>${rankRecords(r, solving)}</details>`;
   }).join("");
-  const more = rows.length > 10 ? `<div class="more"><button data-more="${key}">${state.more[key] ? "Show top 10" : `Show all ${rows.length}`}</button></div>` : "";
+  const more = rows.length > BOARD_PREVIEW ? `<div class="more"><button data-more="${key}">${state.more[key] ? `Show top ${BOARD_PREVIEW}` : `Show all ${rows.length}`}</button></div>` : "";
   return `<section class="panel board ${solving ? "violet solving" : "setting"}" aria-label="${title}">
     <header class="panel-header"><div><h3>${title}</h3><p>${rule}</p></div>
     <div class="panel-value">${fmt(sum)}<small>total pts</small></div></header>
@@ -1033,7 +1034,7 @@ function combinedRanking(setters, solvers) {
     .sort((a, b) => b.points - a.points || key(a.handle).localeCompare(key(b.handle)));
   const sum = rows.reduce((n, r) => n + r.points, 0);
   const view = state.board + "-overall";
-  const shown = state.more[view] ? rows : rows.slice(0, 3);
+  const shown = state.more[view] ? rows : rows.slice(0, BOARD_PREVIEW);
   let rank = 1;
   const entries = shown.map((r, i) => {
     if (i && fmt(r.points) !== fmt(rows[i - 1].points)) rank = i + 1;
@@ -1042,7 +1043,7 @@ function combinedRanking(setters, solvers) {
     return `<tr><td><span class="rank-number" aria-label="Rank ${rank}">${String(rank).padStart(2, "0")}</span> <span class="rank-name">${who}</span></td>
       <td>${fmt(r.setting)}</td><td>${fmt(r.solving)}</td><td>${fmt(r.points)}</td></tr>`;
   }).join("");
-  const more = rows.length > 3 ? `<div class="more"><button data-more="${view}" aria-expanded="${Boolean(state.more[view])}">${state.more[view] ? "Show top 3" : `Show all ${rows.length}`}</button></div>` : "";
+  const more = rows.length > BOARD_PREVIEW ? `<div class="more"><button data-more="${view}" aria-expanded="${Boolean(state.more[view])}">${state.more[view] ? `Show top ${BOARD_PREVIEW}` : `Show all ${rows.length}`}</button></div>` : "";
   const table = `<table class="overall-table" aria-label="Scores by contributor">
     <thead><tr><th scope="col">Contributor</th><th scope="col">Setting</th><th scope="col">Solving</th><th scope="col">Total</th></tr></thead>
     <tbody>${entries}</tbody></table>`;
