@@ -8,12 +8,20 @@ MODEL = "undisclosed"
 CLAIM = "exists"
 
 
+_ERRORS = (
+    0,
+    *((1 << a) | (1 << b) for a in range(16) for b in range(a, 16)),
+    *(7 << i for i in range(16) if i % 8 <= 5),
+)
+_FORBIDDEN = frozenset(e ^ f for e in _ERRORS for f in _ERRORS)
+
+
 def domain(x: Input) -> bool:
     return not x.text and x.n <= 16 and all(0 <= row < 65536 for row in x.ints)
 
 
 def _ordered_words(rows):
-    for route in range(5):
+    for route in range(3):
         for address in range(16):
             word = 0
             for tick in range(16):
@@ -30,4 +38,5 @@ def _ordered_words(rows):
 def check(x: Input) -> bool:
     if not domain(x):
         return False
-    return all(bin(a ^ b).count("1") >= 5 for a, b in combinations(_ordered_words(x.ints + (0,) * (16 - x.n)), 2))
+    rows = x.ints + (0,) * (16 - x.n)
+    return all((a ^ b) not in _FORBIDDEN for a, b in combinations(_ordered_words(rows), 2))
