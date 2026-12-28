@@ -39,6 +39,10 @@
       "label": "DeepSeek Harness",
       "aliases": ["deepseek harness"]
     },
+    "exactory": {
+      "label": "Exactory",
+      "aliases": ["exactory-client", "exactory.ai"]
+    },
     "hee-challenger": {
       "label": "HEE challenger",
       "aliases": []
@@ -120,6 +124,7 @@
     "grok",
     "dot",
     "openaidot",
-    "chatgptdot"
+    "chatgptdot",
+    "exactory"
   ]
 }
